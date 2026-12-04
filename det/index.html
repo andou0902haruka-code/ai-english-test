@@ -1178,7 +1178,7 @@ function supQuiz(el,tid,list,mode,ro){
         h+='<div class="muted" style="margin-top:8px">'+(mode==='fill'?'青い部分を言えたら◎':'この形を使って書けたら◎（ほかの単語はちがってもOK）')+'</div><div class="rate"><button class="r1" data-r="1">◎ 言えた</button><button class="r2" data-r="2">△ あいまい</button><button class="r3" data-r="3">× まだ</button></div>';
       }
       el.innerHTML=h+'</div>';
-      $('#sq').onclick=()=>quitRetry(el,wrong.length,'問',()=>supQuiz(el,tid,shuffle(wrong),mode,{prac:1,all:ALL}),()=>supView(el,tid),done);
+      $('#sq').onclick=()=>{if(shown&&n<=total){done++;wrong.push(k);}quitRetry(el,wrong.length,'問',()=>supQuiz(el,tid,shuffle(wrong),mode,{prac:1,all:ALL}),()=>supView(el,tid),done);};   /* 答えを見たまま採点していない問題は△として数える */
       if(!shown){
         const ta=$('#sTa');if(ta){ta.oninput=()=>{typed=ta.value;};$('#sH').onclick=()=>{$('#sHint').innerHTML='使う形：<span class="ken">'+tplHTML(k.g)+'</span>';$('#sH').disabled=true;};}
         $('#ans').onclick=()=>{shown=true;if(!PR){supSetDone(k.id);gateCount();}draw();window.scrollTo(0,0);play(k.au,k.s);};
@@ -1244,7 +1244,7 @@ function ruleQuiz(el,tid,list,mode,ro){
         h+=mode==='pick'?'<div class="row" style="margin-top:12px"><button class="pri" id="nx" style="flex:1;padding:12px">'+(q.length?'次へ':'結果を見る')+'</button></div>':'<div class="muted" style="margin-top:8px">ルールの所が直っていれば ◎（ほかの正しい言い方でもOK）</div><div class="rate"><button class="r1" data-r="1">◎ 直せた</button><button class="r2" data-r="2">△ あいまい</button><button class="r3" data-r="3">× まだ</button></div>';
       }
       el.innerHTML=h+'</div>';
-      $('#sq').onclick=()=>quitRetry(el,wrong.length,'問',()=>ruleQuiz(el,tid,shuffle(wrong),mode,{prac:1,all:ALL}),()=>ruleView(el,tid),done);
+      $('#sq').onclick=()=>{if(shown&&mode==='fix'){done++;wrong.push(k);}quitRetry(el,wrong.length,'問',()=>ruleQuiz(el,tid,shuffle(wrong),mode,{prac:1,all:ALL}),()=>ruleView(el,tid),done);};
       const open=()=>{shown=true;if(!PR){supSetDone(k.id);gateCount();}draw();play(k.au,k.s);};
       if(!shown){
         el.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{sel=+b.dataset.o;done++;if(!opts[sel][1])wrong.push(k);open();});
@@ -1355,7 +1355,7 @@ function rsnQuiz(el,tid,list,mode,ro){
         h+='<div class="muted" style="margin-top:8px">'+(st?'オレンジの表現を使って、だいたい同じ流れで話せたら◎':mode==='fill'?'オレンジの部分を言えたら◎':'この形を使って書けたら◎（ほかの単語はちがってもOK）')+'</div><div class="rate"><button class="r1" data-r="1">◎ 言えた</button><button class="r2" data-r="2">△ あいまい</button><button class="r3" data-r="3">× まだ</button></div>';
       }
       el.innerHTML=h+'</div>';
-      $('#rq').onclick=()=>quitRetry(el,wrong.length,'問',()=>rsnQuiz(el,tid,shuffle(wrong),mode,{prac:1,all:ALL}),()=>rsnView(el,tid),done);
+      $('#rq').onclick=()=>{if(shown&&n<=total){done++;wrong.push(k);}quitRetry(el,wrong.length,'問',()=>rsnQuiz(el,tid,shuffle(wrong),mode,{prac:1,all:ALL}),()=>rsnView(el,tid),done);};
       if(!shown){
         const ta=$('#rTa');if(ta)ta.oninput=()=>{typed=ta.value;};
         const hb=$('#rH');if(hb)hb.onclick=()=>{if(mode==='fill'){hint=true;draw();}else{$('#rHint').innerHTML='使う形：<span class="ken">'+tplHTML(k.g)+'</span>';hb.disabled=true;}};
@@ -1451,7 +1451,7 @@ function exprQuiz(t,el,list,ro){
       if(!shown)h+=wpxAsk(k)+'<div class="row" style="margin-top:12px"><button class="pri" id="ans" style="flex:1;padding:12px">答え</button></div>';
       else h+=wpxAns(k)+'<div class="row" style="margin-top:10px"><button class="star" data-kid="'+esc(k.id)+'" aria-label="お気に入り">'+(S.fav[k.id]?'★':'☆')+'</button><span class="muted">お気に入り</span><button class="spk right" id="sp" aria-label="模範の1文を聞く">🔊</button></div><div class="muted" style="margin-top:8px">同じ内容を言えたら◎（ちがう言い方でも、写真に合っていればOK）</div><div class="rate"><button class="r1" data-r="1">◎ 言えた</button><button class="r2" data-r="2">△ あいまい</button><button class="r3" data-r="3">× まだ</button></div>';
       el.innerHTML=h+'</div>';
-      $('#xq').onclick=()=>quitRetry(el,wrong.length,'問',()=>exprQuiz(t,el,shuffle(wrong),{prac:1,all:ALL}),()=>tabExpr(t,el),done);
+      $('#xq').onclick=()=>{if(shown&&n<=total){done++;wrong.push(k);}quitRetry(el,wrong.length,'問',()=>exprQuiz(t,el,shuffle(wrong),{prac:1,all:ALL}),()=>tabExpr(t,el),done);};
       if(!shown){wpxBindAsk(k);$('#ans').onclick=()=>{shown=true;draw();window.scrollTo(0,0);play(k.au,k.s);};}
       else{wpxBindAns(k,PR);bindStars(el);$('#sp').onclick=()=>play(k.au,k.s);el.querySelectorAll('.rate button').forEach(b=>b.onclick=()=>{if(n<=total)done++;if(b.dataset.r!=='1'&&n<=total)wrong.push(k);if(b.dataset.r==='3')again.push(k);next();});}
     };draw();window.scrollTo(0,0);
@@ -1492,7 +1492,7 @@ function clozeSession(el,items,opts){
     const toks=tokens(it.l.t), hidden=makeHidden(toks,level), opened=new Set();
     let shown=false;
     const draw=()=>{
-      let h='<div class="row"><span class="prog">'+(PR?RETRY_TAG:'')+(n>total?'やり直し（×の行をもう一度）':n+' / '+total)+'</span>'+(opts.showLevelSel?'<select class="sel right" id="lv"><option value="0">おまかせ</option><option value="1">Lv1</option><option value="2">Lv2</option><option value="3">Lv3</option></select>':'')+'<button class="'+(opts.showLevelSel?'':'right ')+'ghost" id="czQuit" style="font-size:13px;padding:4px 10px;margin-left:14px">やめる</button></div>';
+      let h='<div class="row"><span class="prog">'+(PR?RETRY_TAG:'')+(n>total?'やり直し（×の行をもう一度）':n+' / '+total)+'</span>'+(opts.showLevelSel?'<select class="sel right" id="lv"><option value="0">おまかせ</option><option value="1">Lv1</option><option value="2">Lv2</option><option value="3">Lv3</option></select>':'')+'<button class="'+(opts.showLevelSel?'':'right ')+'ghost" id="czQuit" style="margin-left:14px">やめる</button></div>';
       h+='<div class="card"><div class="muted">'+esc(it.t.icon+' '+it.t.name)+'　'+LVNAME[level]+'</div><div style="margin:6px 0"><span class="role">'+esc(it.l.r)+'</span></div>';
       h+='<div class="tpl big" id="cz">'+clozeHTML(toks,hidden,opened,level)+'</div>';
       h+='<div class="muted" style="margin-top:8px">声に出して全文を言ってから、グレーをタップ（1語ずつ）か「答え」。</div>';
@@ -1500,7 +1500,7 @@ function clozeSession(el,items,opts){
       else h+='<div class="row" style="margin-top:12px"><button class="pri" id="ans" style="flex:1;padding:12px">答え</button></div>';
       h+='</div>';
       el.innerHTML=h;bindPfav(el);
-      $('#czQuit').onclick=()=>{cleanup();if(wrong.length)finish(true);else opts.restart();};   /* まちがいが無ければ今までどおり（このタブの最初へ） */
+      $('#czQuit').onclick=()=>{cleanup();if(shown&&n<=total){seen.push(it);wrong.push(Object.assign({},it,{lv:level}));}if(wrong.length)finish(true);else opts.restart();};   /* まちがいが無ければ今までどおり（このタブの最初へ） */
       if(opts.showLevelSel){$('#lv').value=String(lvSel);$('#lv').onchange=e=>{lvSel=+e.target.value;q.unshift(it);n--;next();};}
       $('#cz').onclick=e=>{const w=e.target.closest('.hw[data-i]');if(!w)return;opened.add(+w.dataset.i);if(opened.size>=hidden.size)shown=true;draw();};
       if(!shown){$('#ans').onclick=()=>{hidden.forEach(i=>opened.add(i));shown=true;draw();};}
@@ -1523,7 +1523,7 @@ function clozeSession(el,items,opts){
   }
   function finish(quit){
     const cnt=quit?seen.length:total,shown=quit?seen:items;
-    let h='<div class="card" style="text-align:center"><div class="big" style="font-weight:700">'+(quit?'途中でやめました':'おわり')+'</div><div class="muted">'+(quit&&!cnt?'まだ答えた行はありません':PR?retryEnd(cnt,wrong.length,'行'):quit?'ここまで '+cnt+' 行を確認しました（まちがえたのは '+wrong.length+' 行）':total+' 行を確認しました')+'</div></div>';
+    let h='<div class="card" style="text-align:center"><div class="big" style="font-weight:700">'+(quit?'途中でやめました':'おわり')+'</div><div class="muted">'+(quit&&!cnt?'まだ答えた行はありません':PR?retryEnd(cnt,wrong.length,'行'):quit?'ここまで答えた '+cnt+' 行のうち、まちがえたのは '+wrong.length+' 行':total+' 行を確認しました')+'</div></div>';
     h+=retryHTML(wrong.length,'行');
     if(shown.length)h+='<div class="card">'+shown.map(it=>{const b=boxOf(it.id);const c=b>=3?'var(--ok)':b>=1?'var(--mid)':'var(--ng)';return '<div class="ln"><span class="role" style="color:'+c+'">'+(b>=3?'覚えた':b>=1?'もう少し':'まだ')+'</span><span class="tpl" style="font-size:15px">'+tplHTML(it.l.t)+'</span></div>';}).join('')+'</div>';
     h+='<div class="hero"><button'+retryPri(wrong.length)+' id="again">'+(PR?'はじめから全部':'もう一回')+'</button><button id="home">ホームへ</button></div>';
@@ -1624,10 +1624,10 @@ function favReview(el){
 function favRun(el,list,ro){
   const PR=!!(ro&&ro.prac);
   const tok=++FAVTOK,alive=()=>tok===FAVTOK&&V.view==='fav'&&V.ftab==='rev';
-  let q=list.slice(),again=[],n=0,cur=null;const total=list.length,res=[];
+  let q=list.slice(),again=[],n=0,cur=null,pend=null;const total=list.length,res=[];   /* pend＝答えを見たまま採点していない問題（やめたとき用） */
   const rateHTML=(ttl)=>'<div class="muted" style="margin-top:10px">'+esc(ttl||'自分で言えましたか？')+'</div><div class="rate"><button class="r1" data-r="1">◎ 言えた</button><button class="r2" data-r="2">△ あいまい</button><button class="r3" data-r="3">× まだ</button></div>';
   const bindRate=w=>w.querySelectorAll('.rate button').forEach(b=>b.onclick=()=>rate(+b.dataset.r));
-  function rate(r){const g=cur;if(!g)return;cur=null;
+  function rate(r){const g=cur;if(!g)return;cur=null;pend=null;
     if(!PR)g.ks.forEach(k=>{const b0=fbox(k.id);S.fbox[k.id]=r===1?Math.min(b0+1,5):r===2?b0:0;S.last['f:'+k.id]=today();});if(!PR){markDay();gateCount();}
     if(r===3&&!g.q)again.push(g);res.push({g,r});next();}
   function head(){return '<div class="row"><span class="prog">'+(PR?RETRY_TAG:'')+(n>total?'やり直し（×をもう一度）':n+' / '+total)+'</span><button class="right ghost" id="fvQuit" style="font-size:13px;padding:4px 10px">やめる</button></div>';}
@@ -1638,7 +1638,7 @@ function favRun(el,list,ro){
     const g=q.shift();cur=g;n++;
     el.innerHTML=head()+'<div class="card" style="padding:8px 12px"><span class="muted">⭐ '+esc(FAVKIND(g))+'</span></div><div id="fw"></div>';window.scrollTo(0,0);
     $('#fvQuit').onclick=()=>{const dr=draftMsg()?draftMsg()+'\n':'';if((res.length||dr)&&!confirm(dr+(PR?'再挑戦をやめますか？（練習なので記録は変わりません）':'ここでやめますか？'+(res.length?'（答えた '+res.length+' 問の覚え度は記録ずみ）':''))))return;draftSave();draftClear();FAVTOK++;cleanup();
-      const first=res.slice(0,total),wrong=first.filter(x=>x.r!==1).map(x=>x.g);   /* 1回目に△×だったもの */
+      const first=res.slice(0,total).concat(pend&&n<=total?[pend]:[]),wrong=first.filter(x=>x.r!==1).map(x=>x.g);   /* 1回目に△×だったもの */
       quitRetry(el,wrong.length,'問',()=>favRun(el,shuffle(wrong),{prac:1}),()=>favReview(el),first.length);};
     const w=$('#fw');
     if(g.q)return favPrompt(w,g);
@@ -1660,7 +1660,7 @@ function favRun(el,list,ro){
     const inp=$('#ci');setTimeout(()=>{try{inp.focus();}catch(e){}},60);
     let fin=false;
     const check=()=>{if(fin||!alive()||cur!==g)return;fin=true;clearInterval(timerH);timerH=null;
-      const typed=inp.value.trim().toLowerCase(),ok=typed===ms.toLowerCase();
+      const typed=inp.value.trim().toLowerCase(),ok=typed===ms.toLowerCase();pend={g,r:ok?1:3};
       w.innerHTML='<div class="card"><div class="big" style="font-weight:700;color:'+(ok?'var(--ok)':'var(--ng)')+'">'+(ok?'✓ 正解':'✗ 正解は '+esc(word))+'</div>'
         +'<div class="fibs" style="margin-top:4px">'+esc(before)+'<span class="key">'+esc(word)+'</span>'+esc(after)+'</div>'
         +(ok?'':'<div class="muted">あなたの答え：'+esc(word.slice(0,kp))+'<s>'+esc(typed||'（空欄）')+'</s></div>')
@@ -1684,7 +1684,7 @@ function favRun(el,list,ro){
       if(!shown)h+=(wp?'':'<div class="muted" style="margin-top:8px">グレーの部分を声に出して言ってから「答え」。</div>')+'<div class="row" style="margin-top:12px"><button class="pri" id="ans" style="flex:1;padding:12px">答え</button></div>';
       else h+='<div class="row" style="margin-top:10px">'+(wp?'':'<span class="ken">'+tplHTML(k.g||k.m)+'</span>')+'<button class="spk right" id="sp" aria-label="文を聞く">🔊</button></div>'+rateHTML();
       h+='</div>';w.innerHTML=h;
-      if(!shown){if(wp)wpxBindAsk(k);$('#ans').onclick=()=>{shown=true;draw();play(k.au,k.s);};}
+      if(!shown){if(wp)wpxBindAsk(k);$('#ans').onclick=()=>{shown=true;pend={g,r:2};draw();play(k.au,k.s);};}
       else{if(wp)wpxBindAns(k,PR);$('#sp').onclick=()=>play(k.au,k.s);bindRate(w);}
     };
     draw();
@@ -1768,7 +1768,7 @@ function fibIntro(el){
 /* 1語ずつ解く（Fill in the Blanks・まちがえた単語の復習で共用） */
 function wordSession(el,items,mode,opt){
   opt=opt||{};let k=0;const res=[],PR=!!opt.prac;
-  const prog=()=>'<div class="row"><span class="prog">'+(PR?RETRY_TAG:'')+(k+1)+' / '+items.length+(mode==='miss'&&!PR?'　（2回続けて正解でリストから外れます）':'')+'</span><button class="right ghost" id="wsQuit" style="font-size:13px;padding:4px 10px">やめる</button></div>';
+  const prog=()=>'<div class="row"><span class="prog">'+(PR?RETRY_TAG:'')+(k+1)+' / '+items.length+(mode==='miss'&&!PR?'　（2回続けて正解でリストから外れます）':'')+'</span><button class="right ghost" id="wsQuit">やめる</button></div>';
   const bindQuit=()=>{$('#wsQuit').onclick=()=>{cleanup();if(res.some(r=>!r.ok))return end(true);if(opt.done)opt.done();V.ltab=mode==='miss'?'miss':'run';renderLit();};};
   function show(){
     if(k>=items.length) return end();
