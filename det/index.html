@@ -875,10 +875,10 @@ const RETRY_TAG='🔁 再挑戦（練習・記録しない）　';
 const retryHTML=(n,unit,label)=>n?'<div class="hero" style="margin-bottom:10px"><button class="pri" id="retryW">'+(label||'🔁 まちがえた'+n+(unit||'問')+'に再挑戦')+'</button></div><div class="muted" style="text-align:center;margin:-4px 0 12px;font-size:13px">練習なので記録は変わりません</div>':'';
 const retryPri=n=>n?'':' class="pri"';   /* 再挑戦があるときは、そちらを目立たせる */
 /* 途中でやめたとき（2026-12-04）：ここまでにまちがえた問題があれば、その場で再挑戦できる画面を出す。無ければ今までどおり戻る。done＝ここまで答えた数 */
-function quitRetry(el,wrong,unit,onRetry,onLeave,done){
+function quitRetry(el,wrong,unit,onRetry,onLeave,done,backLabel){
   if(!wrong){onLeave();return;}
   cleanup();unit=unit||'問';
-  el.innerHTML='<div class="card" style="text-align:center"><div class="big" style="font-weight:700">途中でやめました</div><div class="muted">'+(done?'ここまで答えた '+done+unit+'のうち、':'ここまでで ')+'まちがえたのは '+wrong+unit+'</div></div>'+retryHTML(wrong,unit)+'<div class="hero"><button id="qtBack">一覧へ</button></div>';
+  el.innerHTML='<div class="card" style="text-align:center"><div class="big" style="font-weight:700">途中でやめました</div><div class="muted">'+(done?'ここまで答えた '+done+unit+'のうち、':'ここまでで ')+'まちがえたのは '+wrong+unit+'</div></div>'+retryHTML(wrong,unit)+'<div class="hero"><button id="qtBack">'+(backLabel||'一覧へ')+'</button></div>';
   $('#retryW').onclick=onRetry;$('#qtBack').onclick=onLeave;window.scrollTo(0,0);
 }
 const retryEnd=(total,wrong,unit)=>wrong?'再挑戦：'+total+(unit||'問')+'のうち、まだまちがえるのが '+wrong+(unit||'問')+'（練習なので記録していません）':'再挑戦：'+total+(unit||'問')+' ぜんぶできました（練習なので記録していません）';
@@ -1178,7 +1178,7 @@ function supQuiz(el,tid,list,mode,ro){
         h+='<div class="muted" style="margin-top:8px">'+(mode==='fill'?'青い部分を言えたら◎':'この形を使って書けたら◎（ほかの単語はちがってもOK）')+'</div><div class="rate"><button class="r1" data-r="1">◎ 言えた</button><button class="r2" data-r="2">△ あいまい</button><button class="r3" data-r="3">× まだ</button></div>';
       }
       el.innerHTML=h+'</div>';
-      $('#sq').onclick=()=>{if(shown&&n<=total){done++;wrong.push(k);}quitRetry(el,wrong.length,'問',()=>supQuiz(el,tid,shuffle(wrong),mode,{prac:1,all:ALL}),()=>supView(el,tid),done);};   /* 答えを見たまま採点していない問題は△として数える */
+      $('#sq').onclick=()=>{if(!shown&&typed.trim()&&!confirm('書いた英文は消えます。やめますか？'))return;if(shown&&n<=total){done++;wrong.push(k);}quitRetry(el,wrong.length,'問',()=>supQuiz(el,tid,shuffle(wrong),mode,{prac:1,all:ALL}),()=>supView(el,tid),done);};   /* 答えを見たまま採点していない問題は△として数える */
       if(!shown){
         const ta=$('#sTa');if(ta){ta.oninput=()=>{typed=ta.value;};$('#sH').onclick=()=>{$('#sHint').innerHTML='使う形：<span class="ken">'+tplHTML(k.g)+'</span>';$('#sH').disabled=true;};}
         $('#ans').onclick=()=>{shown=true;if(!PR){supSetDone(k.id);gateCount();}draw();window.scrollTo(0,0);play(k.au,k.s);};
@@ -1244,7 +1244,7 @@ function ruleQuiz(el,tid,list,mode,ro){
         h+=mode==='pick'?'<div class="row" style="margin-top:12px"><button class="pri" id="nx" style="flex:1;padding:12px">'+(q.length?'次へ':'結果を見る')+'</button></div>':'<div class="muted" style="margin-top:8px">ルールの所が直っていれば ◎（ほかの正しい言い方でもOK）</div><div class="rate"><button class="r1" data-r="1">◎ 直せた</button><button class="r2" data-r="2">△ あいまい</button><button class="r3" data-r="3">× まだ</button></div>';
       }
       el.innerHTML=h+'</div>';
-      $('#sq').onclick=()=>{if(shown&&mode==='fix'){done++;wrong.push(k);}quitRetry(el,wrong.length,'問',()=>ruleQuiz(el,tid,shuffle(wrong),mode,{prac:1,all:ALL}),()=>ruleView(el,tid),done);};
+      $('#sq').onclick=()=>{if(!shown&&typed.trim()&&!confirm('書いた英文は消えます。やめますか？'))return;if(shown&&mode==='fix'){done++;wrong.push(k);}quitRetry(el,wrong.length,'問',()=>ruleQuiz(el,tid,shuffle(wrong),mode,{prac:1,all:ALL}),()=>ruleView(el,tid),done);};
       const open=()=>{shown=true;if(!PR){supSetDone(k.id);gateCount();}draw();play(k.au,k.s);};
       if(!shown){
         el.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{sel=+b.dataset.o;done++;if(!opts[sel][1])wrong.push(k);open();});
@@ -1355,7 +1355,7 @@ function rsnQuiz(el,tid,list,mode,ro){
         h+='<div class="muted" style="margin-top:8px">'+(st?'オレンジの表現を使って、だいたい同じ流れで話せたら◎':mode==='fill'?'オレンジの部分を言えたら◎':'この形を使って書けたら◎（ほかの単語はちがってもOK）')+'</div><div class="rate"><button class="r1" data-r="1">◎ 言えた</button><button class="r2" data-r="2">△ あいまい</button><button class="r3" data-r="3">× まだ</button></div>';
       }
       el.innerHTML=h+'</div>';
-      $('#rq').onclick=()=>{if(shown&&n<=total){done++;wrong.push(k);}quitRetry(el,wrong.length,'問',()=>rsnQuiz(el,tid,shuffle(wrong),mode,{prac:1,all:ALL}),()=>rsnView(el,tid),done);};
+      $('#rq').onclick=()=>{if(!shown&&typed.trim()&&!confirm('書いた英文は消えます。やめますか？'))return;if(shown&&n<=total){done++;wrong.push(k);}quitRetry(el,wrong.length,'問',()=>rsnQuiz(el,tid,shuffle(wrong),mode,{prac:1,all:ALL}),()=>rsnView(el,tid),done);};
       if(!shown){
         const ta=$('#rTa');if(ta)ta.oninput=()=>{typed=ta.value;};
         const hb=$('#rH');if(hb)hb.onclick=()=>{if(mode==='fill'){hint=true;draw();}else{$('#rHint').innerHTML='使う形：<span class="ken">'+tplHTML(k.g)+'</span>';hb.disabled=true;}};
@@ -1500,7 +1500,7 @@ function clozeSession(el,items,opts){
       else h+='<div class="row" style="margin-top:12px"><button class="pri" id="ans" style="flex:1;padding:12px">答え</button></div>';
       h+='</div>';
       el.innerHTML=h;bindPfav(el);
-      $('#czQuit').onclick=()=>{cleanup();if(shown&&n<=total){seen.push(it);wrong.push(Object.assign({},it,{lv:level}));}if(wrong.length)finish(true);else opts.restart();};   /* まちがいが無ければ今までどおり（このタブの最初へ） */
+      $('#czQuit').onclick=()=>{cleanup();if(shown&&n<=total){seen.push(it);wrong.push(Object.assign({},it,{lv:level}));}if(wrong.length)finish(true);else stopped();};   /* まちがいが無ければ止めるだけ（新しい回は「はじめから解く」を押したときだけ） */
       if(opts.showLevelSel){$('#lv').value=String(lvSel);$('#lv').onchange=e=>{lvSel=+e.target.value;q.unshift(it);n--;next();};}
       $('#cz').onclick=e=>{const w=e.target.closest('.hw[data-i]');if(!w)return;opened.add(+w.dataset.i);if(opened.size>=hidden.size)shown=true;draw();};
       if(!shown){$('#ans').onclick=()=>{hidden.forEach(i=>opened.add(i));shown=true;draw();};}
@@ -1520,6 +1520,10 @@ function clozeSession(el,items,opts){
       }
     };
     draw();
+  }
+  function stopped(){
+    el.innerHTML='<div class="card" style="text-align:center"><div class="muted">'+(PR?'再挑戦をやめました（練習なので記録は変わりません）':'穴埋めをやめました'+(seen.length?'（答えた '+seen.length+' 行は記録ずみ）':''))+'</div><div class="hero" style="margin-top:10px"><button id="czRe">はじめから解く</button><button id="home">ホームへ</button></div></div>';
+    $('#czRe').onclick=opts.restart;$('#home').onclick=()=>go({view:'home'});window.scrollTo(0,0);
   }
   function finish(quit){
     const cnt=quit?seen.length:total,shown=quit?seen:items;
@@ -1639,7 +1643,7 @@ function favRun(el,list,ro){
     el.innerHTML=head()+'<div class="card" style="padding:8px 12px"><span class="muted">⭐ '+esc(FAVKIND(g))+'</span></div><div id="fw"></div>';window.scrollTo(0,0);
     $('#fvQuit').onclick=()=>{const dr=draftMsg()?draftMsg()+'\n':'';if((res.length||dr)&&!confirm(dr+(PR?'再挑戦をやめますか？（練習なので記録は変わりません）':'ここでやめますか？'+(res.length?'（答えた '+res.length+' 問の覚え度は記録ずみ）':''))))return;draftSave();draftClear();FAVTOK++;cleanup();
       const first=res.slice(0,total).concat(pend&&n<=total?[pend]:[]),wrong=first.filter(x=>x.r!==1).map(x=>x.g);   /* 1回目に△×だったもの */
-      quitRetry(el,wrong.length,'問',()=>favRun(el,shuffle(wrong),{prac:1}),()=>favReview(el),first.length);};
+      quitRetry(el,wrong.length,'問',()=>favRun(el,shuffle(wrong),{prac:1}),()=>favReview(el),first.length,'復習のはじめへ');};
     const w=$('#fw');
     if(g.q)return favPrompt(w,g);
     if(g.o==='fib')return favFib(w,g);
@@ -1769,7 +1773,7 @@ function fibIntro(el){
 function wordSession(el,items,mode,opt){
   opt=opt||{};let k=0;const res=[],PR=!!opt.prac;
   const prog=()=>'<div class="row"><span class="prog">'+(PR?RETRY_TAG:'')+(k+1)+' / '+items.length+(mode==='miss'&&!PR?'　（2回続けて正解でリストから外れます）':'')+'</span><button class="right ghost" id="wsQuit">やめる</button></div>';
-  const bindQuit=()=>{$('#wsQuit').onclick=()=>{cleanup();if(res.some(r=>!r.ok))return end(true);if(opt.done)opt.done();V.ltab=mode==='miss'?'miss':'run';renderLit();};};
+  const bindQuit=()=>{$('#wsQuit').onclick=()=>{cleanup();if(res.some(r=>!r.ok))return end(res.length<items.length);if(opt.done)opt.done();V.ltab=mode==='miss'?'miss':'run';renderLit();};};
   function show(){
     if(k>=items.length) return end();
     if(items[k]==null&&opt.pick)items[k]=opt.pick();
@@ -3265,7 +3269,7 @@ function revRetry(ids,src,rg){V={view:'rev',rg};if(src==='mst')V.mst=1;REV={q:sh
 const revPracName=()=>REV&&REV.retry?'再挑戦':'定着テスト';
 function revStart(g){g=g||V.rg||'all';if(!RG.some(x=>x[0]===g))g='all';V={view:'rev',rg:g};REV={q:rvPick(rgIds(g)),k:0,res:[]};render();window.scrollTo(0,0);}
 function revHead(){return '<div class="row"><span class="prog">'+(REV.retry?RETRY_TAG:REV.prac?'🏆 定着テスト（練習・記録しない）　':'')+(REV.k+1)+' / '+REV.q.length+'</span><button class="right ghost" id="rvQuit" style="font-size:13px;padding:4px 10px">やめる</button></div>';}
-function revBindQuit(){const b=$('#rvQuit');if(b)b.onclick=()=>{const dr=draftMsg()?draftMsg()+'\n':'';if((REV.res.length||dr)&&!confirm(dr+(REV.prac?revPracName()+'をやめますか？（練習なので記録は変わりません）':'ここでやめますか？'+(REV.res.length?'（答えた '+REV.res.length+' 問は記録ずみ）':''))))return;draftSave();draftClear();cleanup();if(REV.res.some(r=>r.p<80)){REV.quit=1;stopSpeak();return revEnd();}if(REV.prac){const back=REV.src==='mst'?'mst':'rev';REV=null;go({view:back,rg:V.rg});return;}REV=null;render();};}
+function revBindQuit(){const b=$('#rvQuit');if(b)b.onclick=()=>{const dr=draftMsg()?draftMsg()+'\n':'';if((REV.res.length||dr)&&!confirm(dr+(REV.prac?revPracName()+'をやめますか？（練習なので記録は変わりません）':'ここでやめますか？'+(REV.res.length?'（答えた '+REV.res.length+' 問は記録ずみ）':''))))return;draftSave();draftClear();cleanup();if(REV.res.some(r=>r.p<80)){REV.quit=REV.res.length<REV.q.length?1:0;stopSpeak();return revEnd();}if(REV.prac){const back=REV.src==='mst'?'mst':'rev';REV=null;go({view:back,rg:V.rg});return;}REV=null;render();};}
 function revShow(){
   const el=$('#app');
   while(REV.k<REV.q.length&&((!REV.prac&&!rvServeOk(REV.q[REV.k]))||!revItemOk(REV.q[REV.k])))REV.k++;
