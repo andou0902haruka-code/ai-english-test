@@ -825,7 +825,7 @@ function dsPush(){
     .catch(()=>{DS.busy=false;DS.state='error';dsSchedule(15000);});
 }
 /* ほかの端末の記録が入ってきたら、操作中でない画面だけ描き直す */
-function dsChanged(){try{if(V.view==='home'||V.view==='my'||V.view==='fav'&&V.ftab==='list')render();}catch(e){}}
+function dsChanged(){try{if(V.view==='home'||V.view==='my'||V.view==='fav'&&V.ftab==='list'||V.view==='tan'&&!TN_IN)render();}catch(e){}}
 function dsStart(){
   if(typeof document!=='undefined'){
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')dsFlush();else if(rvSid()&&Date.now()-DS.lastOk>20000)dsPull().then(ch=>{if(ch)dsChanged();});});
@@ -1008,7 +1008,7 @@ const wdCount=()=>Object.keys(S.wd||{}).reduce((n,q)=>n+(qOf('Q:'+q)?wdAll(q).le
 window.addEventListener('pagehide',()=>{draftSave();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)draftSave();});
 /* 書きかけ＝本番練習の入力欄・Step 1 の答え・Read and Complete の答え合わせ前の空欄 */
-function draftText(){const ta=document.getElementById('ta');return (((ta&&ta.value)||DRAFT1||'')+[...document.querySelectorAll('[data-rcrun] .ci')].map(x=>x.value).join('')).trim();}
+function draftText(){const ta=document.getElementById('ta');return (((ta&&ta.value)||DRAFT1||'')+['tnTa','wpxTa'].map(i=>{const x=document.getElementById(i);return x?x.value:'';}).join('')+[...document.querySelectorAll('[data-rcrun] .ci')].map(x=>x.value).join('')).trim();}
 const draftMsg=()=>!draftText()?'':draftTexts()?'書きかけの英文は「📝 自分の回答」に残ります（続きから書けます）。':'書きかけの答えは残りません。';
 function draftOk(){const m=draftMsg();if(!m)return true;if(!confirm(m+'\nここでやめて移動しますか？'))return false;draftSave();draftClear();return true;}
 function draftClear(){DRAFT1='';DRAFTW=null;const ta=document.getElementById('ta');if(ta)ta.value='';document.querySelectorAll('[data-rcrun]').forEach(x=>x.removeAttribute('data-rcrun'));}
@@ -1028,6 +1028,7 @@ function render(){
   if(V.view==='mst'){$('#title').textContent='🏆 定着した問題';renderMst();return;}
   if(V.view==='sup'){$('#title').textContent='🚀 点数アップ';supView(app);return;}
   if(V.view==='rsn'){$('#title').textContent='🆘 困ったら：理由と思い出話';rsnView(app);return;}
+  if(V.view==='tan'){$('#title').textContent='✍️ 短文制作';tanView();return;}
   if(V.view==='my'){$('#title').textContent='📝 自分の回答';renderMy();return;}
   if(V.view==='task'){const t=TASKS.find(x=>x.id===V.id);$('#title').textContent=t.icon+' '+t.name;renderTask(t);return;}
 }
@@ -1044,6 +1045,7 @@ function homeHTML(){
   h+='<div class="hero" style="margin-top:10px"><button id="goMy">📝 自分の回答'+(wdCount()?' <b>'+wrCount()+'</b>　<span style="white-space:nowrap">✏️ 書きかけ <b>'+wdCount()+'</b></span>':'（書いた英文） <b>'+wrCount()+'</b>')+'</button></div>';
   h+='<div class="hero" style="margin-top:10px"><button id="goMst">🏆 定着した問題 <b>'+mstIds('all').length+'</b></button></div>';
   h+='<div class="hero" style="margin-top:10px"><button id="goRsn">🆘 困ったら：理由と思い出話 <b>'+((MODELS.rsn||{}).items||[]).length+'</b></button></div>';
+  {const td=tnDueAll();h+='<div class="hero" style="margin-top:10px"><button id="goTan">✍️ 短文制作（写真・点数アップ・困ったら）'+(td?'　<span style="white-space:nowrap">📅 復習 あと <b>'+td+'</b> 問</span>':'')+'</button></div>';}
   h+='<div class="card skel guide"><div class="muted" style="margin-bottom:2px">どの型を使う？（お題の最初の言葉で決める）</div><div><b>写真</b>　全体 → 主役 → 周り → 推測 → 雰囲気</div>'
     +'<div class="gh">Writing 5分（Interactive Writing Step 1・Writing Sample）</div>'
     +'<button class="gb" data-gid="wOp"><b>意見型</b><span>Do you think…? / Is it necessary…? / Should…?</span></button>'
@@ -1071,16 +1073,18 @@ function homeHTML(){
     if(t.id==='sCp')h+='<div class="gsub">Speaking 共通（Writing にも使える）</div><button class="tcard" data-rsn="1"><div class="nm">🆘 困ったら：理由と思い出話</div><div class="meta">理由の切り口・つなぎ・つまったとき・思い出話の表現・万能エピソード '+((MODELS.rsn||{}).items||[]).length+'個</div><div class="meta" style="margin-top:3px">TOEFL Speaking・Writing・Bizmate から</div></button>';
     if(t.id==='w2Mo')h+='<div class="gsub">Writing 共通</div><button class="tcard" data-sup="sup"><div class="nm">🚀 点数アップ表現</div><div class="meta">入れるだけで評価が上がりやすい文 '+(MODELS.sup||[]).length+'個</div><div class="meta" style="margin-top:3px">文法の幅・考えの深さ・語彙・体験・書き出し</div></button>'
       +'<button class="tcard" data-sup="rul"><div class="nm">✏️ 書くときのルール</div><div class="meta">まちがえやすい形と正しい形 '+(MODELS.rul||[]).length+'個</div><div class="meta" style="margin-top:3px">どっち？の2択・直して書く</div></button>'
-      +'<button class="tcard" data-sup="top"><div class="nm">🗂 話題別の語句</div><div class="meta">教育・健康・環境・AIなど '+(MODELS.top||[]).length+'個</div><div class="meta" style="margin-top:3px">そのまま使える例文つき</div></button>';});
+      +'<button class="tcard" data-sup="top"><div class="nm">🗂 話題別の語句</div><div class="meta">教育・健康・環境・AIなど '+(MODELS.top||[]).length+'個</div><div class="meta" style="margin-top:3px">そのまま使える例文つき</div></button>'
+      +'<button class="tcard" data-tan="1"><div class="nm">✍️ 短文制作</div><div class="meta">写真・表現・ルール・話題別・困ったら から1文を作る '+TNG.reduce((s,G)=>s+G.items().length,0)+'問</div><div class="meta" style="margin-top:3px">ジャンルを選んでまとめてテスト・専用の復習つき</div></button>';});
   h+='</div>';
   h+='<p class="muted" style="margin-top:24px">'+(rvSid()?'記録はこの端末に保存し、合言葉でほかの端末と共有しています。':'記録はこの端末のブラウザに保存されます（上の合言葉でPCとスマホを共有できます）。')+'まだ覚えていない行 '+weak+' 行。<br>出典：DET_110点_テンプレート集（第2版）。Writing の型（意見型・説明型・体験型）は、DET の例題12問（Interactive Writing 6・Writing Sample 6）から、Step 2 の2つの型は 2026-12-01 に「1つを掘り下げる」「一場面をくわしく」へ作り直し。点数アップ表現・書くときのルール・話題別の語句は、DET の例題と writing表現 のノート（写真50枚）から。Speaking の型（Read, Then Speak 3つ・Speaking Sample 3つ）は DET の例題10問から 2026-11-26 に作り直し。「困ったら」は TOEFL Speaking・TOEFL Writing のテンプレ集と Bizmate の授業の表現をもとに作成。練習用の写真は Unsplash。Fill in the Blanks・Read and Complete は自作の練習問題（形式は DET Question Guide 2026 に準拠）。単語のレベルは The Oxford 5000（OUP）・CEFR-J Wordlist ver1.5・Octanove C1/C2 Vocabulary Profile（CC BY-SA 4.0）で判定。</p>';
   return h;
 }
 function bindHome(){
-  document.querySelectorAll('.tcard').forEach(b=>b.onclick=()=>b.dataset.sup?go({view:'sup',stab:b.dataset.sup}):b.dataset.rsn?go({view:'rsn'}):b.dataset.lit?go({view:'lit',lid:b.dataset.lit,ltab:'run'}):go({view:'task',id:b.dataset.id,tab:'see'}));
+  document.querySelectorAll('.tcard').forEach(b=>b.onclick=()=>b.dataset.tan?go({view:'tan',ttab:'test'}):b.dataset.sup?go({view:'sup',stab:b.dataset.sup}):b.dataset.rsn?go({view:'rsn'}):b.dataset.lit?go({view:'lit',lid:b.dataset.lit,ltab:'run'}):go({view:'task',id:b.dataset.id,tab:'see'}));
   document.querySelectorAll('.gb[data-gid]').forEach(b=>b.onclick=()=>go({view:'task',id:b.dataset.gid,tab:'see'}));
   document.querySelectorAll('.gb[data-rsn]').forEach(b=>b.onclick=()=>go({view:'rsn'}));
   $('#goRsn').onclick=()=>go({view:'rsn'});
+  $('#goTan').onclick=()=>go({view:'tan',ttab:tnDueAll()?'rev':'test'});
   $('#goRev').onclick=()=>go({view:'rev'});
   $('#syncSet').onclick=setSyncWord;
   $('#goFav').onclick=()=>go({view:'fav',ftab:'list'});
@@ -1425,6 +1429,249 @@ function rsnQuiz(el,tid,list,mode,ro){
   };next();
 }
 
+/* ---------- ✍️ 短文制作（2026-12-08） ----------
+   写真の使える表現（wpx）・点数アップの表現（sup）・書くときのルール（rul）・話題別の語句（top）・困ったら（rsn・万能エピソードは除く）から
+   「1文を作る問題」をまとめて出す。ジャンルと分類はいくつでも選べる（S.tcfg.goff / coff＝外したもの）。形式は ✍️書く／🗣言う。
+   このコーナーだけの復習（📅 今日の復習・☆お気に入りとは別の記録 S.tn）：
+     テストで △× だった問題が翌日から入る。最初に ◎ ならテストだけで終わり（あとで △× になったら入る）。
+     テストで答えても段は動かさない（登録だけ）。段の動きは今日の復習と同じ：間隔 1/3/7/14/35/90日・①は2段進む・②は段そのまま（間隔の半分 1〜7日）・③は2段下げて翌日・1日に1回だけ動く。
+     出す形式は、最初に解いたときの形式（書く／言う）。
+   記録 S.tn[id]＝配列（合言葉の共有で1件まるごと新しいほうを採る）：
+     [0 初めて答えた日, 1 形式 'w'|'s', 2 テストで答えた回数, 3 最後の採点 1〜3, 4 最後に答えた日, 5 登録した日（0＝未登録）, 6 段, 7 次の日, 8 最後に復習した日, 9 復習の回数, 10 最初に◎（1）]
+   日は rv.js の日番号（日本時間0時で切り替え・rvToday） */
+const TNG=[
+  {id:'wpx',icon:'📷',name:'写真（Write About the Photo）',short:'📷 写真',items:()=>(MODELS.wpx||[]).flatMap(c=>c.items),cats:()=>(MODELS.wpx||[]).map(c=>[c.id,c.icon+' '+c.name]),catOf:k=>k.id.split(':')[1],done:'xdone'},
+  {id:'sup',icon:'🚀',name:'点数アップ：表現',short:'🚀 表現',items:()=>MODELS.sup||[],cats:()=>SUPCAT.slice(1),catOf:k=>k.cat,done:'sdone'},
+  {id:'rul',icon:'✏️',name:'点数アップ：ルール',short:'✏️ ルール',items:()=>MODELS.rul||[],cats:()=>RULCAT().slice(1),catOf:k=>k.cat,done:'ldone'},
+  {id:'top',icon:'🗂',name:'点数アップ：話題別',short:'🗂 話題別',items:()=>MODELS.top||[],cats:()=>TOPCAT().slice(1),catOf:k=>k.cat,done:'tdone'},
+  {id:'rsn',icon:'🆘',name:'困ったら（万能エピソード以外）',short:'🆘 困ったら',items:()=>RSN().items.filter(k=>!isStory(k)&&k.grp!=='s'),cats:()=>RSN().groups.filter(g=>g.id!=='s').map(g=>[g.id,g.icon+' '+g.name]),catOf:k=>k.grp,done:'rdone'}
+];
+const TN_IV=[1,3,7,14,35,90];
+let _TNMAP=null;
+const tnMap=()=>{if(_TNMAP)return _TNMAP;_TNMAP={};TNG.forEach(G=>G.items().forEach(k=>{_TNMAP[k.id]={k,G};}));return _TNMAP;};
+const tnOf=id=>tnMap()[id]||null;
+const tnDay=()=>rvToday();
+function tnGet(id){const a=(S.tn||{})[id];if(!Array.isArray(a))return null;return {f:a[0]|0,m:a[1]==='s'?'s':'w',n:a[2]|0,g:a[3]|0,la:a[4]|0,e:a[5]|0,b:a[6]|0,d:a[7]|0,ra:a[8]|0,rn:a[9]|0,ok:a[10]|0};}
+function tnPut(id,r){S.tn=S.tn||{};S.tn[id]=[r.f,r.m,r.n,r.g,r.la,r.e,r.b,r.d,r.ra,r.rn,r.ok];}
+/* 設定（S.tcfg）。読むだけのときは S に書かない＝さわっていない既定値が、ほかの端末で選んだ設定に合流で勝たない。
+   変えるときは tnSet / tnTog で1項目だけ。合流で空の入れ物が消えても、毎回ここから読み直すので止まらない */
+function tnCfg(){const t=dsPlain(S.tcfg)?S.tcfg:{},o=x=>dsPlain(x)?x:{};
+  return {goff:o(t.goff),coff:o(t.coff),roff:o(t.roff),pm:['all','done','new','fav','miss'].includes(t.pm)?t.pm:'all',m:t.m==='s'?'s':'w',n:[5,10,20,30,0].includes(t.n)?t.n:10,rn:[10,20,30,0].includes(t.rn)?t.rn:30};}
+function tnSet(k,v){if(!dsPlain(S.tcfg))S.tcfg={};S.tcfg[k]=v;save();}
+function tnTog(k,key){if(!dsPlain(S.tcfg))S.tcfg={};if(!dsPlain(S.tcfg[k]))S.tcfg[k]={};const o=S.tcfg[k];if(o[key])delete o[key];else o[key]=1;save();}
+/* 解いた＝このコーナーで答えた、または元のコーナー（クイズ）で答えを見た */
+const tnSolved=id=>{if((S.tn||{})[id])return true;const x=tnOf(id);return !!(x&&(S[x.G.done]||{})[id]);};
+function tnMarkDone(id){const x=tnOf(id);if(!x)return;const k=x.G.done;S[k]=S[k]||{};if(!S[k][id]){S[k][id]=today();save();}}
+const tnEnrolled=id=>{const r=tnGet(id);return !!(r&&r.e&&tnOf(id));};
+const tnIsDue=id=>{const r=tnGet(id);return !!(r&&r.e&&r.d<=tnDay()&&tnOf(id));};
+const tnGOn=(g,off)=>!(off||tnCfg().goff)[g.id||g];
+function tnRevIds(all){const off=tnCfg().roff;return Object.keys(S.tn||{}).filter(id=>{const x=tnOf(id);return x&&(all||!off[x.G.id])&&tnEnrolled(id);});}
+const tnDueIds=all=>tnRevIds(all).filter(tnIsDue);
+const tnDueAll=()=>tnDueIds(false).length;   /* ホーム・タブの数＝復習で選んでいるジャンルの期限（中の画面と同じ数） */
+const tnMastered=id=>{const r=tnGet(id);return !!(r&&r.e&&TN_IV[Math.min(5,r.b)]>=30);};
+/* テストの1問（記録する回だけ）。△×なら復習に入れる。段は動かさない */
+function tnTestAnswer(id,g,f){
+  const d=tnDay(),r=tnGet(id)||{f:d,m:f,n:0,g:0,la:0,e:0,b:0,d:0,ra:0,rn:0,ok:0},first=!(S.tn||{})[id];
+  r.n++;r.g=g;r.la=d;
+  if(!r.e&&g>=2){r.e=d;r.b=0;r.d=d+1;r.ok=0;}
+  else if(first&&g===1)r.ok=1;
+  tnPut(id,r);save();markDay();gateCount();return r;
+}
+/* 復習の1問。段と次の日を動かす（同じ日に2回目は動かさない） */
+function tnRevAnswer(id,g){
+  const d=tnDay(),r=tnGet(id);if(!r||!r.e)return null;
+  r.rn++;r.g=g;r.la=d;
+  if(r.ra!==d){const b=Math.max(0,Math.min(5,r.b));
+    if(g===1){r.b=Math.min(5,b+2);r.d=d+TN_IV[r.b];}
+    else if(g===2){r.b=b;r.d=d+Math.min(7,Math.max(1,Math.ceil(TN_IV[b]/2)));}
+    else{r.b=Math.max(0,b-2);r.d=d+1;}
+    r.ra=d;}
+  tnPut(id,r);save();markDay();gateCount();return r;
+}
+const tnMd=d=>rvMd(d);
+const tnStage=r=>r&&r.e?(TN_IV[Math.min(5,r.b)]>=30?'🏆 定着':'覚え度 '+(Math.min(5,r.b)+1)+'/6'):'';
+const tnMark=g=>'◎△×'[Math.max(1,Math.min(3,g))-1];
+function tnLabelHTML(k){const x=tnOf(k.id),g=x?x.G.id:'';
+  if(g==='rul')return esc(k.t);
+  if(g==='wpx')return tplHTML(k.g||k.m)+' <span class="muted" style="font-weight:400;font-size:12.5px">（写真の'+esc(k.q||'')+'）</span>';
+  return tplHTML(k.g||k.m);}
+const tnCatName=(G,c)=>(G.cats().find(x=>x[0]===c)||['',''])[1];
+
+/* ---------- 画面 ---------- */
+function tanView(){
+  const app=$('#app');app.classList.remove('blur');app.onclick=null;TNTOK++;TN_IN=false;
+  const tab=V.ttab==='rev'?'rev':'test',due=tnDueAll();
+  app.innerHTML='<div class="tabs"><button data-t="test" class="'+(tab==='test'?'on':'')+'">✍️ テスト</button><button data-t="rev" class="'+(tab==='rev'?'on':'')+'">📅 短文の復習'+(due?'（'+due+'）':'')+'</button></div><div id="tb"></div>';
+  app.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{cleanup();V.ttab=b.dataset.t;tanView();window.scrollTo(0,0);});
+  (tab==='rev'?tanRevTop:tanTestTop)($('#tb'));
+}
+/* ジャンル（いくつでも）と分類のしぼりこみ。pool＝ジャンルごとの問題 */
+function tnPools(){const c=tnCfg(),out={};TNG.forEach(G=>{if(c.goff[G.id])return;out[G.id]=G.items().filter(k=>!c.coff[G.id+':'+G.catOf(k)]);});return out;}
+function tnModeFilter(ids,m){return m==='done'?ids.filter(tnSolved):m==='new'?ids.filter(id=>!tnSolved(id)):m==='fav'?ids.filter(id=>!!S.fav[id]):m==='miss'?ids.filter(id=>{const r=tnGet(id);return !!(r&&r.g>=2);}):ids;}
+/* ジャンルごとに順番に1問ずつ取る（どのジャンルも出るように）→ 最後に混ぜる。n=0 は全部 */
+function tnPick(pools,n){const arrs=Object.keys(pools).map(g=>shuffle(pools[g])).filter(a=>a.length),out=[];let i=0;
+  while((!n||out.length<n)&&arrs.some(a=>a.length)){const a=arrs[i%arrs.length];if(a.length)out.push(a.shift());i++;}
+  return shuffle(out);}
+const TNPM=[['all','すべて'],['new','未解答'],['done','解いた問題'],['miss','△×だった問題'],['fav','☆ お気に入り']];
+function tanTestTop(el){
+  const c=tnCfg(),pools=tnPools(),mp={};Object.keys(pools).forEach(g=>{mp[g]=tnModeFilter(pools[g].map(k=>k.id),c.pm);});
+  const avail=Object.values(mp).reduce((s,a)=>s+a.length,0);
+  const ns=[5,10,20,30].filter(x=>x<avail).concat([0]),en=ns.includes(c.n)?c.n:(c.n>=avail?0:ns.includes(10)?10:0),qn=en||avail;
+  const allN=TNG.reduce((s,G)=>s+G.items().length,0),solved=TNG.reduce((s,G)=>s+G.items().filter(k=>tnSolved(k.id)).length,0),reg=tnRevIds(true).length;
+  const offCats=TNG.filter(G=>!c.goff[G.id]).reduce((s,G)=>s+G.cats().filter(([id])=>c.coff[G.id+':'+id]).length,0);
+  let h='<div class="card"><div class="muted">写真・点数アップ（表現・ルール・話題別）・困ったら から、<b>1文を作る問題</b>をまとめて出します。答えると記録し、△× だった問題は「📅 短文の復習」に入ります（今日の復習・お気に入りとは別）。</div>';
+  h+='<div style="font-weight:700;margin-top:12px">ジャンル <span class="muted" style="font-weight:400;font-size:13px">いくつでも選べます</span></div>';
+  h+='<div class="chips tng">'+TNG.map(G=>{const on=!c.goff[G.id],n=G.items().length,m=on&&pools[G.id]?pools[G.id].length:n;return '<button data-g="'+G.id+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+(on?'✓ ':'')+esc(G.short)+' '+(m<n?m+'/'+n:n)+'</button>';}).join('')+'</div>';
+  h+='<div class="row" style="margin-top:6px;gap:6px"><button class="ghost" id="tgAll" style="font-size:13px;padding:4px 10px">ぜんぶ選ぶ</button></div>';
+  h+='<details id="tcDet"'+(V.tcOpen?' open':'')+' style="margin-top:8px"><summary class="muted" style="font-size:13.5px">分類をしぼる'+(offCats?'（'+offCats+'個 外しています）':'（いまは全部）')+'</summary>';
+  TNG.forEach(G=>{if(c.goff[G.id])return;const its=G.items();
+    const anyOff=G.cats().some(([id])=>c.coff[G.id+':'+id]);
+    h+='<div class="tcg"><div class="row" style="margin-top:8px;gap:8px"><span style="font-size:13.5px;font-weight:700">'+esc(G.short)+'</span><button class="ghost" data-ca="'+G.id+'" style="font-size:12.5px;padding:3px 9px">'+(anyOff?'この中をぜんぶ選ぶ':'この中をぜんぶ外す')+'</button></div><div class="chips" style="margin-top:4px">'+G.cats().map(([id,nm])=>{const cnt=its.filter(k=>G.catOf(k)===id).length;if(!cnt)return '';const on=!c.coff[G.id+':'+id];return '<button data-cc="'+G.id+':'+id+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+(on?'✓ ':'')+esc(nm)+' '+cnt+'</button>';}).join('')+'</div></div>';});
+  h+='</details>';
+  h+='<div style="margin-top:12px"><div class="muted" style="font-size:13.5px;margin-bottom:4px">出題する問題（☆＝表現のお気に入り）</div><div class="lvsel pmsel">'+TNPM.map(([k,nm])=>{const cnt=Object.keys(pools).reduce((s,g)=>s+tnModeFilter(pools[g].map(x=>x.id),k).length,0);return '<button data-pm="'+k+'" class="'+(c.pm===k?'on':'')+'">'+nm+' <small>'+cnt+'</small></button>';}).join('')+'</div></div>';
+  h+='<div class="xn"><span class="muted" style="font-size:13.5px">形式</span>'+[['w','✍️ 書く（1文を作る）'],['s','🗣 言う（声に出す）']].map(([k,nm])=>'<button data-m="'+k+'" class="'+(c.m===k?'on':'')+'">'+nm+'</button>').join('')+'</div>';
+  h+='<div class="xn"><span class="muted" style="font-size:13.5px">問題数</span>'+ns.map(x=>'<button data-n="'+x+'" class="'+(en===x?'on':'')+'">'+(x?x+'問':'全部（'+avail+'）')+'</button>').join('')+'</div>';
+  h+=(qn?'<div class="row" style="margin-top:12px"><button class="pri" id="tnGo" style="flex:1;padding:12px">テスト '+qn+'問</button></div>'
+    :'<div class="muted" style="margin-top:12px">'+(!Object.keys(pools).length?'ジャンルを1つ以上選んでください。':!Object.values(pools).some(a=>a.length)?'選んだジャンルの分類がぜんぶ外れています。「分類をしぼる」で選び直してください。':c.pm==='fav'?'選んだジャンルに ☆ お気に入りの表現がありません。答えの画面の ☆ で登録できます。':c.pm==='miss'?'△×だった問題はありません。':c.pm==='done'?'まだ解いた問題はありません。':c.pm==='new'?'未解答の問題はもうありません。':'問題がありません。分類のしぼりこみを見直してください。')+'</div>')+'</div>';
+  h+='<div class="card"><div class="stats"><span>解いた <b>'+solved+'</b> / '+allN+'</span><span>復習に登録 <b>'+reg+'</b></span><span>定着 <b>'+tnRevIds(true).filter(tnMastered).length+'</b></span></div>'
+    +'<div class="muted" style="font-size:13px;margin-top:6px">書く＝日本語や写真を見て、1文を英語で書く（ルールは、まちがいのある文を直して書く）。言う＝声に出してから答えを見る（表現は色の部分、写真は1文、ルールは直した文）。どちらも答えを見て ◎△× を自分で付けます。<br>元のコーナー（写真の「使える表現」・点数アップ・困ったら）のクイズは今までどおり記録しない練習です。ここで解いた問題は、元のコーナーでも「解いた問題」に入ります。</div></div>';
+  el.innerHTML=h;
+  el.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{tnTog('goff',b.dataset.g);tanTestTop(el);});
+  $('#tgAll').onclick=()=>{tnSet('goff',{});tnSet('coff',{});tanTestTop(el);};
+  $('#tcDet').ontoggle=e=>{V.tcOpen=e.target.open;};
+  el.querySelectorAll('[data-cc]').forEach(b=>b.onclick=()=>{tnTog('coff',b.dataset.cc);tanTestTop(el);});
+  el.querySelectorAll('[data-ca]').forEach(b=>b.onclick=()=>{const G=TNG.find(x=>x.id===b.dataset.ca),ks=G.cats().map(([id])=>G.id+':'+id),o=Object.assign({},tnCfg().coff),anyOff=ks.some(k=>o[k]);ks.forEach(k=>{if(anyOff)delete o[k];else o[k]=1;});tnSet('coff',o);tanTestTop(el);});
+  el.querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{tnSet('pm',b.dataset.pm);tanTestTop(el);});
+  el.querySelectorAll('.xn [data-m]').forEach(b=>b.onclick=()=>{tnSet('m',b.dataset.m);tanTestTop(el);});
+  el.querySelectorAll('.xn [data-n]').forEach(b=>b.onclick=()=>{tnSet('n',+b.dataset.n);tanTestTop(el);});
+  if(qn)$('#tnGo').onclick=()=>{const ps={};Object.keys(mp).forEach(g=>{ps[g]=mp[g].map(id=>tnOf(id).k);});const list=tnPick(ps,en);tnRun($('#app'),list,{fmt:c.m});};
+}
+/* 短文の復習のトップ */
+function tanRevTop(el){
+  const c=tnCfg(),all=tnRevIds(true),ids=tnRevIds(false),due=tnDueIds(false),d0=tnDay();
+  const ns=[10,20,30].filter(x=>x<due.length).concat([0]),en=ns.includes(c.rn)?c.rn:(c.rn>=due.length?0:ns.includes(30)?30:0);
+  let h='<div class="card"><div class="muted">このコーナーだけの復習です（📅 今日の復習・☆ お気に入りとは別。今日の復習の1日30問にも数えません）。</div>'
+    +'<div class="tip">テストで <b>△ か ×</b> を付けた問題が、翌日から出ます（最初に ◎ なら入りません）。</div>'
+    +'<div class="tip">最初に解いたときと同じ形式（✍️ 書く／🗣 言う）で出ます。</div>'
+    +'<div class="tip">◎ → 次はもっと先（1→3→7→14→35→90日と1段飛ばしでのびる）。△ → いまの間隔の半分くらい後。× → 翌日にもう一度。</div>'
+    +'<div class="tip">次が30日以上先になったら「🏆 定着」。覚え度は 1〜6。</div>';
+  h+='<div style="font-weight:700;margin-top:12px">ジャンル <span class="muted" style="font-weight:400;font-size:13px">いくつでも・数字＝期限が来ている問題</span></div>';
+  h+='<div class="chips">'+TNG.map(G=>{const on=!c.roff[G.id],n=tnDueIds(true).filter(id=>tnOf(id).G.id===G.id).length;return '<button data-rg="'+G.id+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+(on?'✓ ':'')+esc(G.short)+' '+n+'</button>';}).join('')+'</div>';
+  {const hid=tnDueIds(true).length-due.length;if(hid>0)h+='<div class="note">外しているジャンルにも、期限の来た問題が '+hid+' 問あります。</div>';}
+  h+='<div class="stats" style="margin-top:10px"><span>期限が来ている <b>'+due.length+'</b> 問</span><span>登録 <b>'+ids.length+'</b></span><span>定着 <b>'+ids.filter(tnMastered).length+'</b></span></div>';
+  if(due.length){
+    h+='<div class="xn"><span class="muted" style="font-size:13.5px">問題数</span>'+ns.map(x=>'<button data-n="'+x+'" class="'+(en===x?'on':'')+'">'+(x?x+'問':'全部（'+due.length+'）')+'</button>').join('')+'</div>';
+    h+='<div class="row" style="margin-top:12px"><button class="pri" id="trGo" style="flex:1;padding:12px">復習する（'+(en||due.length)+'問）</button></div>';
+  }else if(ids.length){
+    const fut=ids.map(id=>tnGet(id).d).filter(d=>d>d0).sort((a,b)=>a-b),nd=fut[0],nn=fut.filter(d=>d===nd).length;
+    h+='<div class="note" style="margin-top:10px">今日の短文の復習はおわりです。'+(nd?'次は <b>'+tnMd(nd)+'</b>（'+nn+'問）。':'')+'</div>';
+    const ah=ids.filter(id=>tnGet(id).e!==d0);
+    if(ah.length)h+='<div class="row" style="margin-top:8px"><button id="trAhead" style="flex:1;padding:10px">予定より早く解く（先取り・'+Math.min(10,ah.length)+'問）</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">次の日が近いものから出します。ふつうの復習として記録します（今日入ったばかりの問題は、明日から）。</div>';
+  }else h+='<div class="muted" style="margin-top:10px">'+(all.length?'選んだジャンルに登録している問題はありません。':'まだ登録している問題はありません。「✍️ テスト」で △× だった問題がここに入ります。')+'</div>';
+  h+='</div>';
+  if(ids.length){
+    const rows=ids.map(id=>({id,r:tnGet(id),k:tnOf(id).k,G:tnOf(id).G})).sort((a,b)=>a.r.d-b.r.d);
+    h+='<div class="card"><details><summary style="font-weight:700">登録している問題（'+ids.length+'）</summary><div class="muted" style="font-size:12.5px;margin-top:4px">左の印＝最後に付けた採点（◎△×）</div><ul class="kl ml" style="margin-top:6px">'+rows.map(x=>'<li><span class="role" style="color:'+(x.r.g===1?'var(--ok)':x.r.g===2?'var(--mid)':'var(--ng)')+'" title="最後に付けた採点">'+tnMark(x.r.g)+'</span><div class="kb"><div class="ken" style="font-size:14.5px">'+tnLabelHTML(x.k)+'</div><div class="muted" style="font-size:12.5px">'+esc(x.G.short)+'・'+(x.r.m==='s'?'🗣 言う':'✍️ 書く')+'・'+tnStage(x.r)+'・'+(x.r.d<=d0?'<b style="color:var(--accent)">今日が期限</b>':'次は '+tnMd(x.r.d))+'</div></div></li>').join('')+'</ul></details></div>';
+  }
+  el.innerHTML=h;
+  el.querySelectorAll('[data-rg]').forEach(b=>b.onclick=()=>{tnTog('roff',b.dataset.rg);tanRevTop(el);});
+  el.querySelectorAll('.xn [data-n]').forEach(b=>b.onclick=()=>{tnSet('rn',+b.dataset.n);tanRevTop(el);});
+  const go1=$('#trGo');if(go1)go1.onclick=()=>{const q=shuffle(due).sort((a,b)=>tnGet(b).g-tnGet(a).g||tnGet(a).d-tnGet(b).d);tnRun($('#app'),(en?q.slice(0,en):q).map(id=>tnOf(id).k),{rev:1});};
+  const ahb=$('#trAhead');if(ahb)ahb.onclick=()=>{const q=shuffle(ids.filter(id=>tnGet(id).e!==d0)).sort((a,b)=>tnGet(a).d-tnGet(b).d).slice(0,10);tnRun($('#app'),q.map(id=>tnOf(id).k),{rev:1,ahead:1});};
+}
+/* 1問の「答える前」。f＝'w'書く／'s'言う */
+function tnAskHTML(k,f){
+  const x=tnOf(k.id),g=x.G.id;
+  if(g==='wpx')return wpxAsk(k,f==='s');
+  const ta=ph=>'<textarea id="tnTa" style="min-height:84px;margin-top:8px" placeholder="'+ph+'" autocapitalize="sentences" spellcheck="false"></textarea>';
+  if(g==='rul')return '<div class="big" style="font-weight:700;margin:6px 0 10px">'+esc(k.sja)+'</div><div class="muted">'+(rulPlan(k)?'もっとよく書ける文':'まちがいのある文')+'</div><div class="rng'+(rulPlan(k)?' rtri':'')+'" style="font-size:16px">'+rulX(k)+esc(k.ng)+'</div>'
+    +(f==='w'?ta(rulPlan(k)?'書き言葉らしく書き直す':'正しく直して書く'):'<div class="muted" style="margin-top:8px">'+(rulPlan(k)?'書き言葉らしく直して':'正しく直して')+'、声に出して言ってから「答え」。</div>')
+    +'<div class="row" style="margin-top:8px"><button id="tnH">ヒント：ルール</button></div><div id="tnHint" class="muted" style="margin-top:6px"></div>';
+  let h='<div class="muted">'+esc(k.ja)+'</div><div class="big" style="font-weight:700;margin:6px 0 10px">'+esc(k.sja)+'</div>';
+  if(f==='w')h+=ta('この日本語を英語で書く（使う形はヒントで見られます）')+'<div class="row" style="margin-top:8px"><button id="tnH">ヒント：使う形</button></div><div id="tnHint" class="muted" style="margin-top:6px"></div>';
+  else h+='<div style="font-size:16.5px;line-height:1.8">'+maskHTML(k.s,k.ms||k.m)+'</div><div class="muted" style="margin-top:8px">頭文字だけ見えている部分を、声に出して言ってから「答え」（文まるごと言えるとなお良い）。</div>';
+  return h;
+}
+/* 1問の「答え」 */
+function tnAnsHTML(k,f,typed){
+  const x=tnOf(k.id),g=x.G.id,sp='<button class="spk right" id="sp" aria-label="例文を聞く">🔊</button>',star='<button class="star" data-kid="'+esc(k.id)+'" aria-label="お気に入り">'+(S.fav[k.id]?'★':'☆')+'</button>';
+  if(g==='wpx')return wpxAns(k)+'<div class="row" style="margin-top:10px">'+star+'<span class="muted">お気に入り</span>'+sp+'</div>';
+  let h=(g==='rul'?'':'<div class="muted">'+esc(k.ja)+'</div>')+'<div style="font-weight:700;margin:4px 0 10px">'+esc(k.sja)+'</div>';
+  if(f==='w'&&!typed.trim())h+='<div class="muted" style="margin-bottom:8px">あなたの文：（書いていません）</div>';
+  if(typed.trim()){const d=wpxDiff(typed,k.s),same=d.same&&(g!=='rul'||rulExact(typed)===rulExact(k.s));
+    h+='<div class="muted">あなたの文'+(d.same?'':'（赤の取り消し線＝よけいな語・緑の下線＝足りない語）')+'</div><div style="font-size:15.5px;line-height:1.9;margin-bottom:8px">'+(same?'<b style="color:var(--ok)">✓ 模範とぴったり同じ</b>':d.same?esc(typed)+'<div class="muted">単語は同じです。カンマ・ピリオド・大文字を、下の文とくらべてください。</div>':d.html)+'</div>';}
+  if(g==='rul')return h+'<div style="font-weight:700;margin-top:6px">'+esc(k.t)+'</div><div class="rng'+(rulPlan(k)?' rtri':'')+'">'+rulX(k)+esc(k.ng)+'</div><div class="rok">✓ <span class="ex">'+keyHTML(k.s,[{m:k.m,c:'supk'}])+'</span></div>'
+    +'<div class="why">💡 '+esc(k.why)+'</div><div class="row" style="margin-top:8px">'+star+'<span class="muted">お気に入り</span>'+sp+'</div>';
+  const ex=g==='sup'?supEx(k):g==='rsn'?rsnEx(k):keyHTML(k.s,(k.ms||[k.m]).map(m=>({m,c:'topk'})));
+  return h+'<div class="muted">模範の文</div><div style="font-size:16.5px;line-height:1.8">'+ex+'</div><div class="row" style="margin-top:8px">'+star+'<span class="ken">'+tplHTML(k.g||k.m)+'</span>'+sp+'</div>'
+    +(k.why?'<div class="why">💡 '+esc(k.why)+'</div>':k.use?'<div class="why">💡 '+esc(k.use)+'</div>':'');
+}
+const tnRateNote=(k,f)=>{const g=tnOf(k.id).G.id;return g==='wpx'?'同じ内容を'+(f==='w'?'書けた':'言えた')+'ら◎（ちがう言い方でも、写真に合っていればOK）':g==='rul'?'ルールの所が直っていれば ◎（ほかの正しい言い方でもOK）':f==='w'?'この形を使って書けたら◎（ほかの単語はちがってもOK）':'頭文字だけだった部分（答えでは色のマーカー）を言えたら◎';};
+/* テスト・復習・再挑戦の共通の進め方。o.fmt＝形式（テスト）／o.rev＝復習（形式は問題ごとに最初の形式）／o.prac＝再挑戦（記録しない） */
+let TNTOK=0,TN_IN=false;
+function tnRun(el,list,o){
+  o=o||{};cleanup();TN_IN=true;
+  const PR=!!o.prac,RVW=!!o.rev,tok=++TNTOK,alive=()=>tok===TNTOK&&V.view==='tan';
+  list=list.filter(k=>k&&tnOf(k.id));
+  let q=list.slice(),again=[],n=0;const total=list.length,res=[];
+  const back=()=>{TNTOK++;V.ttab=RVW?'rev':'test';tanView();window.scrollTo(0,0);};
+  const kindName=RVW?(o.ahead?'📅 短文の復習（先取り）':'📅 短文の復習'):'✍️ 短文制作テスト';
+  const next=()=>{
+    cleanup();if(!alive())return;
+    if(!q.length&&again.length){q=again;again=[];}
+    if(!q.length)return end();
+    const k=q.shift(),x=tnOf(k.id);n++;
+    const f=o.fmt||(tnGet(k.id)||{}).m||'w',first=n<=total;let shown=false,typed='';
+    const draw=()=>{
+      let h='<div class="row"><span class="prog">'+(PR?RETRY_TAG:esc(kindName)+'　')+(first?n+' / '+total:'やり直し（×をもう一度・1回だけ）')+'</span><button class="right ghost" id="tnQ" style="font-size:13px;padding:4px 10px">やめる</button></div>';
+      h+='<div class="card"><div style="margin-bottom:6px"><span class="supc">'+esc(x.G.short)+'</span><span class="muted" style="font-size:12.5px">'+esc(tnCatName(x.G,x.G.catOf(k)))+'　'+(f==='w'?'✍️ 書く':'🗣 言う')+'</span></div>';
+      if(!shown)h+=tnAskHTML(k,f)+'<div class="row" style="margin-top:12px"><button class="pri" id="ans" style="flex:1;padding:12px">答え</button></div>';
+      else h+=tnAnsHTML(k,f,typed)+'<div class="muted" style="margin-top:10px">'+esc(tnRateNote(k,f))+'</div><div class="rate"><button class="r1" data-r="1">◎ '+(f==='w'?'書けた':'言えた')+'</button><button class="r2" data-r="2">△ あいまい</button><button class="r3" data-r="3">× まだ</button></div>';
+      el.innerHTML=h+'</div>';
+      $('#tnQ').onclick=quit;
+      if(!shown){
+        if(x.G.id==='wpx')wpxBindAsk(k);
+        const ta=$('#tnTa');if(ta)ta.oninput=()=>{typed=ta.value;};
+        const hb=$('#tnH');if(hb)hb.onclick=()=>{$('#tnHint').innerHTML=x.G.id==='rul'?'ルール：'+esc(k.t):'使う形：<span class="ken">'+tplHTML(k.g||k.m)+'</span>';hb.disabled=true;};
+        $('#ans').onclick=()=>{if(x.G.id==='wpx')typed=wpxTyped;shown=true;if(!PR)tnMarkDone(k.id);draw();window.scrollTo(0,0);play(k.au,k.s);};
+      }else{
+        if(x.G.id==='wpx')wpxBindAns(k,true);
+        bindStars(el);$('#sp').onclick=()=>play(k.au,k.s);
+        el.querySelectorAll('.rate button').forEach(b=>b.onclick=()=>grade(+b.dataset.r));
+      }
+    };
+    const grade=r=>{
+      let rec=null;
+      if(first&&!PR)rec=RVW?tnRevAnswer(k.id,r):tnTestAnswer(k.id,r,f);
+      if(first)res.push({k,r,rec:rec?Object.assign({},rec):null});
+      if(r===3&&!RVW&&first)again.push(k);   /* ×のやり直しは1回だけ（使い手係の指摘・続けて×でも終わる） */
+      stopSpeak();next();
+    };
+    /* やめる：ここまでで1回目に△×だった問題に再挑戦できる。答えを見たまま採点していない問題は△として数える（復習は対象外・記録はしない） */
+    const quit=()=>{const tx=(x.G.id==='wpx'?wpxTyped:typed)||'';
+      if(!shown&&tx.trim()&&!confirm('書いた英文は消えます。やめますか？'))return;
+      const wrong=res.filter(y=>y.r!==1).map(y=>y.k);let done=res.length;
+      if(shown&&first&&!RVW){wrong.push(k);done++;}
+      TNTOK++;cleanup();
+      quitRetry(el,wrong.length,'問',()=>tnRun(el,shuffle(wrong),{prac:1,fmt:o.fmt,rev:RVW?1:0}),back,done,RVW?'復習のはじめへ':'テストのはじめへ');};
+    draw();window.scrollTo(0,0);
+  };
+  function end(){
+    const wrong=res.filter(y=>y.r!==1).map(y=>y.k),c=[0,0,0];res.forEach(y=>c[y.r-1]++);
+    let h='<div class="card" style="text-align:center"'+rvDayAttr()+'><div class="big" style="font-weight:700">おわり</div><div class="muted">'+(PR?retryEnd(res.length,wrong.length):(RVW?res.length+' 問を復習しました':res.length+' 問を解きました'))+'　◎ '+c[0]+'　△ '+c[1]+'　× '+c[2]+'</div></div>';
+    if(res.length)h+='<div class="card"><ul class="kl ml">'+res.map(y=>{const r=y.rec,G=tnOf(y.k.id).G;
+      const st=PR?'':RVW?(r?'次は '+tnMd(r.d)+'（'+tnStage(r)+'）':''):r?(r.ok&&!r.e?'最初に◎ → 復習には入れません':r.e&&r.e===tnDay()&&!r.rn?'復習へ（'+tnMd(r.d)+'から）':r.e?'復習に登録ずみ（次は '+tnMd(r.d)+'）':''):'';
+      return '<li><span class="role" style="color:'+(y.r===1?'var(--ok)':y.r===2?'var(--mid)':'var(--ng)')+'">'+tnMark(y.r)+'</span><div class="kb"><div class="ken" style="font-size:14.5px">'+tnLabelHTML(y.k)+'</div><div class="muted" style="font-size:12.5px">'+esc(G.short)+(st?'・'+st:'')+'</div></div></li>';}).join('')+'</ul></div>';
+    h+=retryHTML(wrong.length);
+    h+='<div class="hero"><button'+retryPri(wrong.length)+' id="tnBack">'+(RVW?'復習のはじめへ':'テストのはじめへ')+'</button><button id="tnHome">ホームへ</button></div>';
+    el.innerHTML=h;window.scrollTo(0,0);
+    if(wrong.length)$('#retryW').onclick=()=>tnRun(el,shuffle(wrong),{prac:1,fmt:o.fmt,rev:RVW?1:0});
+    $('#tnBack').onclick=back;$('#tnHome').onclick=()=>go({view:'home'});
+  }
+  if(!total){back();return;}
+  next();
+}
+
 /* ---------- Write About the Photo：使える表現（風景/天気/町並み/人/色/雰囲気） ---------- */
 function tabExpr(t,el){
   const C=MODELS.wpx||[], cat=V.ecat||'all', hide=!!V.ehide;
@@ -1451,16 +1698,16 @@ function tabExpr(t,el){
 const photoThumb=p=>'https://images.unsplash.com/photo-'+PHOTOS[p]+'?w=160&h=110&fit=crop&auto=format&q=60';
 const wpxOf=id=>{const x=KEYIDX[id];return x&&x.p!=null?x:null;};
 let wpxTyped='';
-function wpxAsk(k){
+function wpxAsk(k,noTa){   /* noTa＝書く欄を出さない（短文制作の「言う」形式） */
   const x=wpxOf(k.id);wpxTyped='';
   return '<img class="photo" alt="お題の写真" src="'+photoURL(PHOTOS[x.p])+'" style="margin-bottom:10px">'
     +'<div class="big" style="font-weight:700">'+esc(x.ask||('この写真の'+x.q+'について、英語で1文で述べなさい。'))+'</div>'
-    +'<textarea id="wpxTa" style="min-height:84px;margin-top:10px" placeholder="ここに英語で書く（書かずに声に出して言ってもOK）" autocapitalize="sentences" spellcheck="false"></textarea>'
+    +(noTa?'<div class="muted" style="margin-top:8px">写真を見て、声に出して1文で言ってから「答え」。</div>':'<textarea id="wpxTa" style="min-height:84px;margin-top:10px" placeholder="ここに英語で書く（書かずに声に出して言ってもOK）" autocapitalize="sentences" spellcheck="false"></textarea>')
     +'<div class="row" style="margin-top:8px"><button id="wpxH1">ヒント① 使う表現</button><button id="wpxH2">ヒント② テンプレの行</button></div><div id="wpxHint" class="muted" style="margin-top:6px"></div>';
 }
 function wpxBindAsk(k){
   const x=wpxOf(k.id),ta=$('#wpxTa'),hb=$('#wpxHint');
-  ta.oninput=()=>{wpxTyped=ta.value;};
+  if(ta)ta.oninput=()=>{wpxTyped=ta.value;};
   $('#wpxH1').onclick=()=>{hb.innerHTML+='<div>使う表現：<b>'+esc(x.ja)+'</b></div>';$('#wpxH1').disabled=true;};
   $('#wpxH2').onclick=()=>{const l=(TASKS.find(t=>t.id==='wphoto').lines.find(l=>l.r[0]===x.r)||{});hb.innerHTML+='<div>テンプレの行：<span class="role">'+esc(l.r||x.r)+'</span>'+tplHTML(l.t||'')+'</div>';$('#wpxH2').disabled=true;};
 }
@@ -1469,7 +1716,7 @@ function wpxAns(k){
   return '<img class="photo" alt="お題の写真" src="'+photoURL(PHOTOS[x.p])+'" style="margin-bottom:10px">'
     +(wpxTyped.trim()?'<div class="muted">あなたの文</div><div style="font-size:15.5px;margin-bottom:8px">'+esc(wpxTyped.trim())+'</div>':'')
     +'<div id="wpxBox"><div class="muted">模範の1文</div><div style="font-size:16.5px;line-height:1.8">'+keyHTML(x.s,[x])+'</div>'
-    +'<div class="row" style="margin-top:8px"><span class="role">'+esc(x.r)+'</span><span class="ken">'+tplHTML(x.g||x.m)+'</span><span class="kja">'+esc(x.ja)+'</span></div></div>'
+    +'<div class="row" style="margin-top:8px"><span class="role" title="テンプレのどの文に入れるか">テンプレ'+esc(x.r)+'</span><span class="ken">'+tplHTML(x.g||x.m)+'</span><span class="kja">'+esc(x.ja)+'</span></div></div>'
     +'<div id="wpxHid" class="muted" style="display:none;padding:10px 0">（答えはかくしています）</div>'
     +'<div class="cpy"><div class="row"><b style="font-size:14.5px">✍️ 書き写す</b><button class="right" id="wpxTg">答えをかくす</button></div>'
     +'<textarea id="wpxCp" style="min-height:76px;margin-top:6px" placeholder="模範の1文を書き写す（答えをかくして、覚えて書くのもOK）" autocapitalize="sentences" spellcheck="false"></textarea>'
@@ -2097,9 +2344,9 @@ var RV_ENV={app:'det',name:'DETテンプレ暗記',unit:'問',intervals:[1,3,7,1
   label(id){if(id[0]==='P'){const x=LIT.rc[+id.slice(3)];return x?'Read and Complete・'+x.t:id;}if(id[0]==='Q'){const q=qOf(id);return q?qLabel(q.key,q.idx):id;}if(id[0]==='L'){const x=lineOf(id);return x?x.t.name+'・'+x.l.r:id;}if(id[0]==='F'){const k=S.fav[id.slice(2)];return k?(k.g||k.m):id;}const w=wordOf(id);return w?w.w:id;},
   /* 別のタブが書いた記録を取り込む（合言葉の合流と同じ決まり。保存はしない） */
   tabKeys:[KEY,DS_STKEY],
-  reload(){let o=null,st={};try{o=JSON.parse(localStorage.getItem(KEY)||'null');st=JSON.parse(localStorage.getItem(DS_STKEY)||'{}')||{};}catch(e){o=null;}if(o&&dsApply(dsMerge(S,DS_ST,o,st),true)&&V.view==='my')render();},
+  reload(){let o=null,st={};try{o=JSON.parse(localStorage.getItem(KEY)||'null');st=JSON.parse(localStorage.getItem(DS_STKEY)||'{}')||{};}catch(e){o=null;}if(o&&dsApply(dsMerge(S,DS_ST,o,st),true)&&(V.view==='my'||V.view==='tan'&&!TN_IN))render();},
   /* 復習の結果画面（V.end）は描き直さない（再挑戦のボタンと①②③の一覧が消えるため） */
-  onChange(){if(V.view==='home'||(V.view==='rev'&&!REV&&!V.end))render();}
+  onChange(){if(V.view==='home'||(V.view==='rev'&&!REV&&!V.end)||(V.view==='tan'&&!TN_IN))render();}
 };
 /* RV:JS:BEGIN */
 /* ============================================================
