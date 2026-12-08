@@ -189,6 +189,14 @@ table.sw td{overflow-wrap:anywhere}
 .okw{color:var(--ok);font-weight:700}
 .ngw{color:var(--ng);font-weight:700;text-decoration:underline wavy;text-underline-offset:4px}
 .ml li{padding:6px 0}
+.mtsel{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.mtsel{gap:4px}
+.mtsel button{padding:6px 8px;font-size:13px;border-radius:999px;min-height:34px}
+.mtmb[hidden],.mtm[hidden]{display:none}
+.mtmb{flex:none;padding:3px 10px;font-size:13px;border-style:dashed;color:var(--sub);border-radius:999px}
+.mtblk{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.mtsel button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.mtm{display:block;width:100%;margin-top:6px;font:inherit;font-size:16px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
 .lvsel{display:flex;flex-wrap:wrap;gap:6px}
 .lvsel button{padding:6px 10px;font-size:13.5px}
 .lvsel button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
@@ -2146,6 +2154,60 @@ function missIntro(el){
   $('#go').onclick=()=>wordSession(el,shuffle(missList()).sort((a,b)=>(a.b||0)-(b.b||0)).slice(0,10).map(m=>({key:m.key,fi:/^f\d+$/.test(m.key)?+m.key.slice(1):null,lv:/^f\d+$/.test(m.key)&&LIT.fib[+m.key.slice(1)]?LIT.fib[+m.key.slice(1)][5]:undefined,before:m.before,w:m.w,after:m.after,ja:m.ja,au:m.au,src:m.src})),'miss');
 }
 
+/* Read and Complete のミスの種類（2026-12-09）。答えの画面で、まちがえた語ごとに種類を選び・メモを書ける。あとで det_up.js mistakes で読んで分析する。
+   1回ぶんで1件：S.mt[<時刻36進>_<文章番号>] = [文章番号, その回の%, 形式, [[空欄番号, 正しい語, 打った語（語全体。空欄なら ''）, 種類, メモ], …]]
+   形式 ''＝本番形式・文章を選ぶ／'rev'＝今日の復習。練習（定着テスト・再挑戦）は記録しない決まりなので、種類のボタンも出さない。
+   1件は配列＝合流では1回ぶんまるごと新しいほうを採る（同じ回を2台で直すことはまず無い）。
+   共有の1文書（1MiB まで）を押し上げないよう、語の合計が MT_MAX を超えたら古い回から消す */
+const MT=[['unk','知らない','知らない語・思い出せなかった'],['form','形','-s・時制・品詞など、語尾のまちがい'],['spell','つづり','語は合っていたが、つづりのまちがい'],['other','別の語','ほかの単語だと思った（意味の読みちがい）'],['time','時間切れ','時間が足りなかった・後回しにした']];
+const MT_MAX=1500;
+let MT_PEND=null;   /* 打ちかけのメモ（0.6秒待って保存）。ページを離れるときは、共有の送り出しより先にすぐ保存する */
+function mtFlush(){if(MT_PEND){const f=MT_PEND;MT_PEND=null;f();}}
+window.addEventListener('pagehide',mtFlush,true);window.addEventListener('visibilitychange',()=>{if(document.hidden)mtFlush();},true);
+function Mt(){S.mt=S.mt||{};return S.mt;}
+function mtPrune(){const M=Mt();let n=0;Object.keys(M).filter(k=>Array.isArray(M[k])).sort((a,b)=>parseInt(b,36)-parseInt(a,36)).forEach(k=>{n+=(M[k][3]||[]).length;if(n>MT_MAX)delete M[k];});}
+/* 答えの画面のカード。miss＝まちがえた空欄（rcRun の res）、run＝保存する1回ぶん */
+function mtCardHTML(miss,run){
+  const byK={};miss.forEach(r=>byK[r.k]=r);
+  const row=x=>{const r=byK[x[0]]||{};return '<li data-k="'+x[0]+'"><div class="kb"><div class="row" style="align-items:baseline"><div style="flex:1;min-width:0"><span class="ken">'+esc(x[1])+'</span>　<span class="muted" style="font-size:13px">あなたの答え：'+(x[2]?esc(r.kept||'')+'<s>'+esc(r.typed||'')+'</s>':'（空欄）')+(r.g&&r.g[2]?'　｜　'+esc(r.g[2]):'')+'</span></div><button class="mtmb ghost"'+(x[4]?' hidden':'')+'>＋メモ</button></div>'
+    +'<div class="mtsel">'+MT.map(([k,n,d])=>'<button data-ty="'+k+'" title="'+d+'" class="'+(x[3]===k?'on':'')+'">'+n+'</button>').join('')+'</div>'
+    +'<input class="mtm" maxlength="200" placeholder="メモ（なくてもよい）" value="'+esc(x[4]||'')+'"'+(x[4]?'':' hidden')+' '+INATTR.replace('enterkeyhint="next"','enterkeyhint="done"')+'></div></li>';};
+  const W=run[3],typed=W.filter(x=>x[2]),blank=W.filter(x=>!x[2]),group=blank.length>=4;
+  return '<div class="card" id="mtCard"><div class="row"><span style="font-weight:700">どうしてまちがえた？</span><span class="right muted" id="mtCnt" style="font-size:13px"></span></div>'
+    +'<div class="note" style="margin-top:2px">語ごとに種類を選んでおくと、あとで「ミスを分析して」と頼んだときに使います（選び直しできます・メモはなくてもよい）。</div>'
+    +'<details class="note"><summary>種類の意味</summary>'+MT.map(([k,n,d])=>'<div><b>'+n+'</b>＝'+d+'</div>').join('')+'</details>'
+    +((typed.length||!group)?'<ul class="kl ml">'+typed.concat(group?[]:blank).map(row).join('')+'</ul>':'')
+    +(group?'<div class="mtblk"><div style="font-weight:700;font-size:14.5px">空欄のままだった語（'+blank.length+'語）</div><div class="muted" style="font-size:13px">'+blank.map(x=>esc(x[1])).join('・')+'</div>'
+      +'<div class="mtsel" id="mtBulk"><span class="muted" style="font-size:13px;align-self:center">まとめて：</span>'+MT.filter(([k])=>k==='unk'||k==='time').map(([k,n,d])=>'<button data-bulk="'+k+'" title="'+d+'">'+n+'</button>').join('')+'</div>'
+      +'<details><summary style="font-size:13.5px">1語ずつ選ぶ</summary><ul class="kl ml">'+blank.map(row).join('')+'</ul></details></div>':'')
+    +'<div class="note">まちがえた語の練習は、上の「まちがえた単語」タブで。</div></div>';
+}
+function bindMt(el,rk,run){
+  const card=el.querySelector('#mtCard');if(!card)return;
+  const W=run[3],byK={};W.forEach(x=>byK[x[0]]=x);const bulk=new Set();
+  const put=()=>{if(!Mt()[rk])return;Mt()[rk]=JSON.parse(JSON.stringify(run));save();};   /* 古い回として消えたあとは書き戻さない */
+  const paint=()=>{card.querySelectorAll('li[data-k]').forEach(li=>{const x=byK[li.dataset.k];li.querySelectorAll('[data-ty]').forEach(b=>b.classList.toggle('on',b.dataset.ty===x[3]));});
+    $('#mtCnt').textContent='選んだ '+W.filter(x=>x[3]).length+' / '+W.length+' 語';};
+  card.querySelectorAll('li[data-k]').forEach(li=>{const x=byK[li.dataset.k];
+    li.querySelectorAll('[data-ty]').forEach(b=>b.onclick=()=>{x[3]=x[3]===b.dataset.ty?'':b.dataset.ty;bulk.delete(x);put();paint();});
+    const mb=li.querySelector('.mtmb'),inp=li.querySelector('.mtm');let tm=null;
+    mb.onclick=()=>{mb.hidden=true;inp.hidden=false;try{inp.focus();}catch(e){}};
+    const keep=()=>{const v=inp.value.slice(0,200);if(v!==x[4]){x[4]=v;put();}};
+    inp.oninput=()=>{MT_PEND=keep;clearTimeout(tm);tm=setTimeout(mtFlush,600);};
+    inp.onchange=inp.onblur=()=>{clearTimeout(tm);mtFlush();keep();};
+    inp.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();inp.blur();}};});
+  card.querySelectorAll('[data-bulk]').forEach(b=>b.onclick=()=>{W.filter(x=>!x[2]&&(!x[3]||bulk.has(x))).forEach(x=>{x[3]=b.dataset.bulk;bulk.add(x);});
+    card.querySelectorAll('[data-bulk]').forEach(y=>y.classList.toggle('on',y===b));put();paint();});
+  paint();
+}
+function mtSummaryHTML(){
+  const runs=Object.values(Mt()).filter(Array.isArray);if(!runs.length)return '';
+  const W=[].concat(...runs.map(r=>r[3]||[])),c={};W.forEach(x=>{const k=x[3]||'';c[k]=(c[k]||0)+1;});const tagged=W.length-(c['']||0);
+  return '<div class="card"><div style="font-weight:700">📝 ミスの種類の記録</div><div class="stats" style="margin-top:4px"><span>記録した回 <b>'+runs.length+'</b></span><span>まちがい（のべ） <b>'+W.length+'</b> 語</span><span>種類を選んだ <b>'+tagged+'</b></span></div>'
+    +(tagged?'<div class="note">'+MT.filter(([k])=>c[k]).map(([k,n])=>n+' '+c[k]).join('／')+'</div>':'')
+    +'<div class="note">答え合わせの画面で選べます。たまったら「ミスを分析して」と頼んでください。</div></div>';
+}
+
 /* Read and Complete */
 function rcIntro(el){
   const L=Lit(),st=litStats('rc'),sel=L.lvR||'auto',ti=L.tierR==null?1:L.tierR;
@@ -2156,6 +2218,7 @@ function rcIntro(el){
     +'<div class="note">'+(sel==='auto'?'80%以上で1段難しく、50%未満で1段易しくなります。次の文章：<b>'+TIERS[ti][1]+'</b>':'文章のレベルは、B2・C1以上の単語の数で決めています。')+'</div></div>'
     +pmCard('rc',rids,solvedRc)
     +(allow.size?'<div class="hero"><button class="pri" id="go">スタート（3分）</button></div>':'<div class="card muted">'+pmEmptyMsg(pmGet('rc'))+'</div>')
+    +mtSummaryHTML()
     +tipsHTML(['まず全体を読む。最初の1文で<b>話題</b>をつかみ、最後の1文もヒントにする。',
       '<b>やさしい語から</b>埋める：th__ → the / that、o_ → of / on。文法で決まる語は速く確実に。難しい語は最後（公式ガイドのコツ）。',
       '名詞は<b>単数か複数か</b>、動詞は<b>時制と -s</b> を確認。<b>-ing / -ed / -ly</b> の語尾も落としやすい。',
@@ -2193,7 +2256,7 @@ function rcRun(el,i,opt){opt=opt||{};
   let fin=false;
   const check=()=>{if(fin)return;fin=true;clearInterval(timerH);timerH=null;
     const blanks=P.segs.filter(g=>typeof g!=='string');
-    const res=blanks.map((g,k)=>({g,typed:ins[k].value.trim().toLowerCase(),ok:ins[k].value.trim().toLowerCase()===g[0].toLowerCase()}));
+    const res=blanks.map((g,k)=>({g,k,typed:ins[k].value.trim().toLowerCase(),ok:ins[k].value.trim().toLowerCase()===g[0].toLowerCase()}));
     const okN=res.filter(r=>r.ok).length,pct=Math.round(okN/res.length*100);
     const PR=!!opt.practice;   /* 定着テスト（練習）は成績・まちがえた単語・記録に入れない（2026-11-24） */
     if(!PR){const L=Lit(),r0=L.rc[i]||{n:0,best:0};L.rc[i]={n:r0.n+1,best:Math.max(r0.best,pct),last:pct,d:today()};}
@@ -2212,15 +2275,18 @@ function rcRun(el,i,opt){opt=opt||{};
     if(PR)opt.practice(pct);else if(opt.review)rr=opt.review(pct);else{detFirst('P:r'+i,pct,'rc');   /* 本番形式で解いた文章は、最初が80%未満なら復習リストへ */
       const L2=Lit();if((L2.lvR||'auto')==='auto'){L2.tierR=stepTier(tierOf(P.lv)==='low'?0:tierOf(P.lv)==='mid'?1:2,pct>=80?1:pct<50?-1:0);save();}}
     const miss=res.filter(r=>!r.ok);
-    let h='<div class="card" style="text-align:center"><div class="big" style="font-weight:700">'+okN+' / '+res.length+' 語（'+pct+'%）</div><div class="muted">'+(pct>=80?'よくできました。':pct>=60?'あと少し。赤い語を見直そう。':'赤い語を「まちがえた単語」で復習しよう。')+'</div></div>';
+    /* ミスの種類の記録（種類は答えの画面で選ぶ）。練習（定着テスト・再挑戦）は記録しない */
+    const run=PR||!miss.length?null:[i,pct,opt.review?'rev':'',miss.map(r=>[r.k,r.w,r.typed?r.kept+r.typed:'','',''])],rk=Date.now().toString(36)+'_'+i;
+    if(run){Mt()[rk]=JSON.parse(JSON.stringify(run));mtPrune();save();}
+    let h='<div class="card" style="text-align:center"><div class="big" style="font-weight:700">'+okN+' / '+res.length+' 語（'+pct+'%）</div><div class="muted">'+(pct>=80?'よくできました。':pct>=60||PR?'あと少し。赤い語を見直そう。':'赤い語を「まちがえた単語」で復習しよう。')+'</div></div>';
     h+='<div class="card"><div class="row"><span class="mh">'+esc(P.t)+'</span><button class="right" id="sp">🔊 聞く</button></div><div class="row" style="margin-top:6px">'+pfavBtn('P:r'+i)+'</div><div class="rcp" style="line-height:1.9;margin-top:6px">'+out.join('')+'</div><div class="note"><span class="okw">緑</span>＝正解　<span class="ngw">赤</span>＝まちがい</div></div>';
-    if(miss.length) h+='<div class="card"><div class="kh" style="font-weight:700">まちがえた単語（「まちがえた単語」タブで練習できます）</div><ul class="kl ml">'+miss.map(r=>'<li><div class="kb"><div class="ken">'+esc(r.w)+'</div><div class="muted">あなたの答え：'+esc(r.kept)+'<s>'+esc(r.typed||'（空欄）')+'</s>'+(r.g[2]?'　｜　'+esc(r.g[2]):'')+'</div></div></li>').join('')+'</ul></div>';
+    if(miss.length) h+=run?mtCardHTML(miss,run):'<div class="card"><div class="kh" style="font-weight:700">まちがえた単語</div><ul class="kl ml">'+miss.map(r=>'<li><div class="kb"><div class="ken">'+esc(r.w)+'</div><div class="muted">あなたの答え：'+esc(r.kept)+'<s>'+esc(r.typed||'（空欄）')+'</s>'+(r.g[2]?'　｜　'+esc(r.g[2]):'')+'</div></div></li>').join('')+'</ul></div>';
     h+='<div class="card"><details open><summary>日本語訳</summary><div style="font-size:14.5px;margin-top:6px">'+esc(P.ja)+'</div></details><details><summary>この文章の重要単語</summary><ul class="kl ml">'+P.g.map(([w,ja,lv])=>'<li><div class="kb"><span class="ken">'+esc(w)+'</span> '+lvChip(lv)+'　<span class="kja">'+esc(ja)+'</span></div></li>').join('')+'</ul></details><details><summary>この文章のレベル（'+P.lv+'）とB2以上の単語</summary><div class="note">文章のレベルは、B2・C1以上（リスト外を含む）の単語の数で決めています：B2 '+P.cnt.B2+'語・C1 '+P.cnt.C1+'語・C2 '+P.cnt.C2+'語・リスト外 '+P.cnt.X+'語</div><div style="margin-top:6px;line-height:2">'+P.hw.map(([w,lv])=>'<span style="white-space:nowrap;margin-right:10px">'+esc(w)+lvChip(lv)+'</span>').join('')+'</div></details></div>';
     if(opt.review||PR){h+='<div class="card note">'+(PR?(opt.pracName||'定着テスト')+'（練習）：'+rvGradeLabel(rvGradeOf(pct))+'（'+pct+'%）。記録はしていません':'復習の記録：'+rvGradeLabel(rvGradeOf(pct))+'（'+pct+'%・80%以上で①、40%以上で②）　次は '+rvMd(rvSt('P:r'+i).due))+'</div><div class="hero"><button class="pri" id="rnext">'+(opt.last?'結果を見る':'次へ')+'</button></div>';
-      el.innerHTML=h;window.scrollTo(0,0);bindPfav(el);$('#sp').onclick=()=>play(P.au,P.sents.join(' '));$('#rnext').onclick=opt.next;return;}
+      el.innerHTML=h;window.scrollTo(0,0);bindPfav(el);if(run)bindMt(el,rk,run);$('#sp').onclick=()=>play(P.au,P.sents.join(' '));$('#rnext').onclick=opt.next;return;}
     h+=retryHTML(miss.length,'語','🔁 まちがえた'+miss.length+'語だけもう一度')+'<div class="hero"><button'+retryPri(miss.length)+' id="again">全文をもう一度</button><button id="next">次の文章へ</button></div>';
     if(miss.length) h+='<div class="hero" style="margin-top:10px"><button id="toMiss">まちがえた単語を復習 '+missList().length+'</button></div>';
-    el.innerHTML=h;window.scrollTo(0,0);bindPfav(el);
+    el.innerHTML=h;window.scrollTo(0,0);bindPfav(el);if(run)bindMt(el,rk,run);
     const mt=document.querySelector('.tabs button[data-t="miss"]');if(mt)mt.textContent='まちがえた単語 '+missList().length;
     $('#sp').onclick=()=>play(P.au,P.sents.join(' '));
     if(miss.length)$('#retryW').onclick=()=>rcRetry(el,i,res.map((r,k)=>r.ok?-1:k).filter(k=>k>=0));
