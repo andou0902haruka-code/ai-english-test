@@ -191,6 +191,8 @@ table.sw td{overflow-wrap:anywhere}
 .ml li{padding:6px 0}
 .mtsel{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .mtsel{gap:4px}
+.mtsel.g3{display:grid;grid-template-columns:repeat(3,1fr)}
+.mtsel.g3 button{padding:6px 4px}
 .mtsel button{padding:6px 8px;font-size:13px;border-radius:999px;min-height:34px}
 .mtmb[hidden],.mtm[hidden]{display:none}
 .mtmb{flex:none;padding:3px 10px;font-size:13px;border-style:dashed;color:var(--sub);border-radius:999px}
@@ -2159,7 +2161,8 @@ function missIntro(el){
    形式 ''＝本番形式・文章を選ぶ／'rev'＝今日の復習。練習（定着テスト・再挑戦）は記録しない決まりなので、種類のボタンも出さない。
    1件は配列＝合流では1回ぶんまるごと新しいほうを採る（同じ回を2台で直すことはまず無い）。
    共有の1文書（1MiB まで）を押し上げないよう、語の合計が MT_MAX を超えたら古い回から消す */
-const MT=[['unk','知らない','知らない語・思い出せなかった'],['form','形','-s・時制・品詞など、語尾のまちがい'],['spell','つづり','語は合っていたが、つづりのまちがい'],['other','別の語','ほかの単語だと思った（意味の読みちがい）'],['time','時間切れ','時間が足りなかった・後回しにした']];
+/* 並び＝ボタンの並び（3つずつ2段）。'recall' は 2026-12-09 に本人の注文で「知らない」から分けた */
+const MT=[['unk','知らない','見たことがない・意味を知らない単語'],['recall','思いつかない','知っている単語なのに、思いつかなかった'],['other','別の語','ほかの単語だと思った（意味の読みちがい）'],['form','形','-s・時制・品詞など、語尾のまちがい'],['spell','つづり','単語は合っていたが、つづりのまちがい'],['time','時間切れ','時間が足りなかった・後回しにした']];
 const MT_MAX=1500;
 let MT_PEND=null;   /* 打ちかけのメモ（0.6秒待って保存）。ページを離れるときは、共有の送り出しより先にすぐ保存する */
 function mtFlush(){if(MT_PEND){const f=MT_PEND;MT_PEND=null;f();}}
@@ -2170,7 +2173,7 @@ function mtPrune(){const M=Mt();let n=0;Object.keys(M).filter(k=>Array.isArray(M
 function mtCardHTML(miss,run){
   const byK={};miss.forEach(r=>byK[r.k]=r);
   const row=x=>{const r=byK[x[0]]||{};return '<li data-k="'+x[0]+'"><div class="kb"><div class="row" style="align-items:baseline"><div style="flex:1;min-width:0"><span class="ken">'+esc(x[1])+'</span>　<span class="muted" style="font-size:13px">あなたの答え：'+(x[2]?esc(r.kept||'')+'<s>'+esc(r.typed||'')+'</s>':'（空欄）')+(r.g&&r.g[2]?'　｜　'+esc(r.g[2]):'')+'</span></div><button class="mtmb ghost"'+(x[4]?' hidden':'')+'>＋メモ</button></div>'
-    +'<div class="mtsel">'+MT.map(([k,n,d])=>'<button data-ty="'+k+'" title="'+d+'" class="'+(x[3]===k?'on':'')+'">'+n+'</button>').join('')+'</div>'
+    +'<div class="mtsel g3">'+MT.map(([k,n,d])=>'<button data-ty="'+k+'" title="'+d+'" class="'+(x[3]===k?'on':'')+'">'+n+'</button>').join('')+'</div>'
     +'<input class="mtm" maxlength="200" placeholder="メモ（なくてもよい）" value="'+esc(x[4]||'')+'"'+(x[4]?'':' hidden')+' '+INATTR.replace('enterkeyhint="next"','enterkeyhint="done"')+'></div></li>';};
   const W=run[3],typed=W.filter(x=>x[2]),blank=W.filter(x=>!x[2]),group=blank.length>=4;
   return '<div class="card" id="mtCard"><div class="row"><span style="font-weight:700">どうしてまちがえた？</span><span class="right muted" id="mtCnt" style="font-size:13px"></span></div>'
@@ -2178,7 +2181,7 @@ function mtCardHTML(miss,run){
     +'<details class="note"><summary>種類の意味</summary>'+MT.map(([k,n,d])=>'<div><b>'+n+'</b>＝'+d+'</div>').join('')+'</details>'
     +((typed.length||!group)?'<ul class="kl ml">'+typed.concat(group?[]:blank).map(row).join('')+'</ul>':'')
     +(group?'<div class="mtblk"><div style="font-weight:700;font-size:14.5px">空欄のままだった語（'+blank.length+'語）</div><div class="muted" style="font-size:13px">'+blank.map(x=>esc(x[1])).join('・')+'</div>'
-      +'<div class="mtsel" id="mtBulk"><span class="muted" style="font-size:13px;align-self:center">まとめて：</span>'+MT.filter(([k])=>k==='unk'||k==='time').map(([k,n,d])=>'<button data-bulk="'+k+'" title="'+d+'">'+n+'</button>').join('')+'</div>'
+      +'<div class="muted" style="font-size:13px;margin-top:6px">まとめて選ぶ：</div><div class="mtsel g3" id="mtBulk">'+MT.filter(([k])=>k==='unk'||k==='recall'||k==='time').map(([k,n,d])=>'<button data-bulk="'+k+'" title="'+d+'">'+n+'</button>').join('')+'</div>'
       +'<details><summary style="font-size:13.5px">1語ずつ選ぶ</summary><ul class="kl ml">'+blank.map(row).join('')+'</ul></details></div>':'')
     +'<div class="note">まちがえた語の練習は、上の「まちがえた単語」タブで。</div></div>';
 }
