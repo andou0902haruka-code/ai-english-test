@@ -58,7 +58,7 @@ button:disabled{opacity:.45;cursor:default}
 .seg button.on{background:var(--acc);color:#fff;font-weight:700}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 6px;font-size:13px;color:var(--sub);font-weight:600}
 .topbar button{padding:5px 11px;font-size:13px}
-.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;z-index:60;box-shadow:0 4px 16px rgba(0,0,0,.25);max-width:92vw}
+.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-size:14px;line-height:1.5;z-index:60;box-shadow:0 4px 16px rgba(0,0,0,.25);max-width:92vw;width:max-content;text-align:center}
 .rounds li{display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px;list-style:none}
 .rounds li:last-child{border-bottom:none}
 .rounds .ok{color:var(--ok);font-weight:700} .rounds .ng{color:var(--ng);font-weight:700}
@@ -111,7 +111,7 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
 .built{min-height:48px;border:1.5px dashed var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-family:Georgia,"Times New Roman",serif}
 .built button{padding:5px 11px;font-size:16px;font-family:inherit;background:var(--n-bg);border-color:var(--n);color:var(--ink)} .built .ph{color:var(--sub);font-size:13px;font-family:inherit}
 .opts{display:grid;gap:8px;margin-top:10px} .opts button{text-align:left;font-family:Georgia,"Times New Roman",serif;font-size:16px}
-.opts button.sel{border-color:var(--n);background:var(--n-bg);font-weight:600} .opts button.right{border-color:var(--ok);color:var(--ok);font-weight:700}
+.opts button.sel{border-color:var(--n);background:var(--n-bg);font-weight:600} .opts button.ans-right{border-color:var(--ok);color:var(--ok);font-weight:700}
 .ans{border-left:4px solid var(--ok);background:var(--ok-bg);border-radius:0 10px 10px 0;padding:10px 14px;margin:14px 0 6px}
 .ans .lab{font-size:12px;color:var(--sub)} .ans .en{font-size:18px;font-family:Georgia,"Times New Roman",serif;line-height:1.6} .ans .en b{color:var(--ok)}
 .yours{font-size:13px;color:var(--sub);margin-top:4px}
@@ -162,6 +162,31 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
 .rv-g.rv-on{background:var(--soft);box-shadow:inset 0 0 0 2px var(--acc)}
 .rv-g[disabled]{opacity:.4;cursor:not-allowed}
 .rv-note{font-size:.78rem;color:var(--sub);background:var(--soft);border-radius:8px;padding:7px 10px;margin-top:8px}
+.regrade-open{margin-top:12px;border-top:1px dashed var(--line);padding-top:4px} .regrade-open .rg-head{font-size:13px;font-weight:700;color:var(--sub);margin:6px 0 0}
+.ans-word{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:1.15rem} .ans-word b{font-family:Georgia,"Times New Roman",serif;font-size:1.3rem} .ans-word .muted{font-size:1rem}
+.regrade-open .rv-grade{margin-top:4px} .regrade-open .rv-g{padding:7px 12px} .regrade-open .rv-g small{display:none}
+/* ---- お気に入り（2026-12-09） ---- */
+.favb{border:none;background:transparent;font-size:24px;line-height:1;padding:0 4px;color:#cbd5e0;cursor:pointer} .favb.on{color:#ecc94b}
+.favlist{list-style:none;padding:0;margin:8px 0 0} .favlist li{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px} .favlist li:last-child{border-bottom:none}
+.favlist .fl{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.45} .favlist .fl b{font-weight:600;word-break:break-word} .favlist .fl .muted{font-size:12px}
+/* ---- 英単語ノートのカード（答えのあと・サイトと同じ見た目） ---- */
+:root{--pur:#6b46c1;--pur-bg:#f3ecff;--pur-line:#d6bcfa;--grn:#2f855a;--grn-bg:#e9f7ef;--gld:#b7791f;--gld-bg:#fffbea;--red2:#c53030;--red2-bg:#fff5f5;--txt2:#4a5568;--chipbg:#fff}
+@media (prefers-color-scheme:dark){:root{--pur:#c4b5fd;--pur-bg:#2a2140;--pur-line:#5b4a8a;--grn:#6ee7a8;--grn-bg:#163826;--gld:#f0c060;--gld-bg:#3a2f14;--red2:#f07a6f;--red2-bg:#3a2222;--txt2:#c5cbd6;--chipbg:#1d2128}}
+.vcard{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card)}
+.w-ipa{font-size:.82rem;color:var(--sub)} .w-tags{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0}
+.sense{border-left:3px solid var(--v);padding:2px 0 2px 10px;margin:12px 0} .sense.asked{background:var(--v-bg);border-radius:0 8px 8px 0;padding:6px 8px 6px 10px}
+.sense-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.pos{font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:6px;background:var(--v-bg);color:var(--v);white-space:nowrap} .sense.asked .pos{background:var(--card)}
+.sense-ja{font-size:.98rem;font-weight:600} .sense-def{font-size:.8rem;color:var(--sub);margin-top:3px;line-height:1.6}
+.ex-en{display:flex;gap:4px;align-items:flex-start;font-size:.92rem;line-height:1.65} .sense .ex-box{margin-top:8px}
+.colloc{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px} .colloc .chip{background:var(--acc-weak);color:var(--acc);font-weight:600;font-size:.75rem;padding:3px 9px;border-radius:7px;margin:0}
+.box-title{font-size:.76rem;font-weight:700;color:var(--sub);margin-bottom:6px;letter-spacing:.02em}
+.origin-box{background:var(--pur-bg);border-radius:10px;padding:10px 12px;margin-top:12px} .origin-parts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.opart{background:var(--chipbg);border:1px solid var(--pur-line);border-radius:8px;padding:4px 9px;font-size:.8rem;color:var(--pur);font-weight:700} .opart em{font-style:normal;font-weight:400;color:var(--sub);font-size:.9em;margin-left:4px} .oplus{color:#b794f4;font-weight:700}
+.origin-note{font-size:.8rem;color:var(--txt2);margin-top:7px;line-height:1.65}
+.fam-box{background:var(--grn-bg);border-radius:10px;padding:10px 12px;margin-top:10px} .fam-item{display:flex;gap:7px;align-items:baseline;font-size:.85rem;padding:3px 0;flex-wrap:wrap} .fam-item b{color:var(--grn);font-weight:700} .fam-item .fpos{font-size:.68rem;background:var(--chipbg);color:var(--grn);padding:1px 6px;border-radius:5px} .fam-item span{color:var(--txt2);font-size:.82rem}
+.mate-box{background:var(--gld-bg);border-radius:10px;padding:10px 12px;margin-top:10px} .mate-item{font-size:.83rem;padding:3px 0;color:var(--txt2)} .mate-item b{color:var(--gld)}
+.conf-box{background:var(--red2-bg);border-radius:10px;padding:10px 12px;margin-top:10px} .conf-item{font-size:.83rem;padding:3px 0;color:var(--txt2)} .conf-item b{color:var(--red2)}
 </style>
 </head>
 <body>
@@ -354,13 +379,22 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     var si = senses.length ? (w.senses || []).indexOf(senses[Math.floor(rng() * senses.length)]) : 0;
     var ansJa = normJa(((w.senses || [])[si] || {}).ja);
     var used = {}; used[ansJa] = 1;
+    var ansPos = String(((w.senses || [])[si] || {}).pos || ''), ansLen = ansJa.length;
     var o = [], cand = M.shuffle(pool.filter(function (x) { return x && String(x.id) !== String(w.id); }), rng);
-    for (var i = 0; i < cand.length && o.length < 3; i++) {
-      var x = cand[i], ss = x.senses || [];
-      if (!ss.length) continue;
-      var js = Math.floor(rng() * ss.length), ja = normJa((ss[js] && ss[js].ja) || x.word);
-      if (!ja || used[ja]) continue;
-      used[ja] = 1; o.push([x.id, js]);
+    /* 誤答は、同じ品詞で意味の長さが近い（半分〜2倍・12字以内の差）ものを先に探し、足りなければ何でも（2026-12-10 使い手係：場違いな長い訳が混じると消去法で解けてしまう） */
+    var near = function (s) { var ja = normJa(s && s.ja); if (!ja) return false; var d = Math.abs(ja.length - ansLen); return d <= 12 && ja.length <= Math.max(6, ansLen * 2) && ja.length * 2 >= Math.min(ansLen, 20); };
+    var passes = [function (x, s) { return s && s.ja && String(s.pos || '') === ansPos && near(s); }, function (x, s) { return s && s.ja && near(s); }, function (x, s) { return true; }];
+    for (var p = 0; p < passes.length && o.length < 3; p++) {
+      for (var i = 0; i < cand.length && o.length < 3; i++) {
+        var x = cand[i], ss = x.senses || [];
+        if (!ss.length) continue;
+        var idxs = [];
+        for (var k = 0; k < ss.length; k++) if (passes[p](x, ss[k])) idxs.push(k);
+        if (!idxs.length) continue;
+        var js = idxs[Math.floor(rng() * idxs.length)], ja = normJa((ss[js] && ss[js].ja) || x.word);
+        if (!ja || used[ja]) continue;
+        used[ja] = 1; o.push([x.id, js]);
+      }
     }
     return { si: si, o: o };
   };
@@ -438,7 +472,8 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
   /* ---------- 回の状態 ---------- */
   M.roundNos = function (st) { return Object.keys((st && st.rounds) || {}).map(Number).filter(function (n) { return n > 0; }).sort(function (a, b) { return a - b; }); };
   M.currentNo = function (st) { var ns = M.roundNos(st); return ns.length ? ns[ns.length - 1] : 0; };
-  M.nextKind = function (st) { var no = M.currentNo(st); if (!no) return 'am'; return st.rounds[String(no)].k === 'am' ? 'pm' : 'am'; };
+  /* 最初の回は夜（新規100問）。以後は夜→朝→夜…（2026-12-09 夜から始める形に変更） */
+  M.nextKind = function (st) { var no = M.currentNo(st); if (!no) return 'pm'; return st.rounds[String(no)].k === 'am' ? 'pm' : 'am'; };
   /* 回の各問の回答（r が回番号・s/i が一致）を items の順に。無ければ null */
   M.roundAnswers = function (st, no) {
     var r = st.rounds[String(no)], idx = {};
@@ -491,7 +526,15 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
   };
 
   /* ---------- 記録の形・合流・畳み込み ---------- */
-  M.empty = function () { return { v: 1, rounds: {}, ans: {}, tally: {}, cfg: { t: 0 } }; };
+  /* v:2（2026-12-09）: 最初の回を夜にした時点で記録を全部やり直し。v:1 の記録は読まない（端末の matome_v1 はそのまま残す）。fav＝お気に入り { "s:id": {t, on} } */
+  M.empty = function () { return { v: 2, rounds: {}, ans: {}, tally: {}, cfg: { t: 0 }, fav: {} }; };
+  M.favKeys = function (st) { var f = (st && st.fav) || {}; return Object.keys(f).filter(function (k) { return f[k] && f[k].on; }); };
+  /* お気に入りから n 件（0＝全部）をランダムに。exists(k) を渡すとサイトに無い問題は外す */
+  M.pickFav = function (st, n, rng, exists) {
+    var ks = M.favKeys(st).filter(function (k) { return !exists || exists(k); });
+    ks = M.shuffle(ks, rng || M.rng());
+    return n ? ks.slice(0, n) : ks;
+  };
   M.newEid = function (now) { return (now || Date.now()).toString(36) + Math.random().toString(36).slice(2, 6); };
   /* 回答を1件入れる（付け直しは同じ eid を書き換える） */
   M.putAnswer = function (st, eid, a) {
@@ -499,7 +542,7 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     st.ans[eid] = { r: a.r | 0, s: a.s, i: String(a.i), p: a.p | 0, ok: M.okOf(a.p), t: old ? old.t : (a.t || Date.now()), u: a.u || a.t || Date.now() };
     return st.ans[eid];
   };
-  /* 合流: ans は eid ごと（u 新しい方）／rounds は同じ番号なら t が早い方（負けた回の ans は r=0）／tally は基準新しい方／cfg は t 新しい方 */
+  /* 合流: ans は eid ごと（u 新しい方）／rounds は同じ番号なら t が早い方（負けた回の ans は r=0）／tally は基準新しい方／cfg は t 新しい方／fav は問題ごとに t 新しい方 */
   M.merge = function (a, b) {
     a = a || M.empty(); b = b || M.empty();
     var out = M.empty();
@@ -549,6 +592,13 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     /* cfg */
     var ca = a.cfg || { t: 0 }, cb = b.cfg || { t: 0 };
     out.cfg = (ms(cb.t) > ms(ca.t)) ? Object.assign({}, cb) : Object.assign({}, ca);
+    /* fav（お気に入り）: 問題ごとに t が新しい方（外したのも t 付きで伝わる） */
+    var fa = a.fav || {}, fb = b.fav || {}, fk = {};
+    Object.keys(fa).concat(Object.keys(fb)).forEach(function (k) { fk[k] = 1; });
+    Object.keys(fk).forEach(function (k) {
+      var x = fa[k], y = fb[k];
+      if (x && y) out.fav[k] = ms(y.t) > ms(x.t) ? y : x; else out.fav[k] = x || y;
+    });
     return out;
   };
   /* 畳み込み: days より古い回答を tally へ（回数と○の回数だけ残す）。古い回は items を落として要約だけ残す（直近 keepRounds 回は丸ごと） */
@@ -690,12 +740,13 @@ const SRC_DEFAULT = { v: '/vocab-notes/index.html', g: '/gimmy-english-compositi
 function srcMap() { try { return Object.assign({}, SRC_DEFAULT, JSON.parse(localStorage.getItem('matome_src') || '{}')); } catch (e) { return Object.assign({}, SRC_DEFAULT); } }
 const SRC = srcMap();
 const BASE = {}; SITES.forEach(s => { BASE[s] = SRC[s].replace(/[^/]*$/, ''); });
-const KEY = 'matome_v1', DATA_CACHE = 'matome-data-v1';
+/* 記録の保存キー。v2（2026-12-09・最初の回を夜にして記録をやり直し）。前の matome_v1 は消さずそのまま残す（読まないだけ） */
+const KEY = 'matome_v2', DATA_CACHE = 'matome-data-v1';
 const PCT = M.PCT;
 
 /* ================= 記録 ================= */
 let ST = M.empty();
-function load() { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && v.v === 1) ST = M.merge(M.empty(), v); } catch (e) {} }
+function load() { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && v.v === 2) ST = M.merge(M.empty(), v); } catch (e) {} }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(ST)); } catch (e) {} }
 function stats() { return M.statsFrom(ST); }
 function cfg() { return (ST.cfg && ST.cfg.v) || {}; }
@@ -721,7 +772,8 @@ function db() {
 }
 const timeout = (p, ms) => Promise.race([p, new Promise((_, ng) => setTimeout(() => ng(new Error('timeout')), ms))]);
 const SY = { state: 'off', busy: false, again: false, timer: null, at: 0, lastOk: 0, doneSent: '' };
-function syncRef() { const id = sid(); return id ? db().then(d => d.collection('reviewLists').doc(id + '__matome')) : Promise.reject(new Error('nosid')); }
+/* v:2 からは文書を __matome2 に（2026-12-10 テスト係）。前の版（v:1）のタブが開いたままでも __matome を書くだけで、こちらには混ざらない */
+function syncRef() { const id = sid(); return id ? db().then(d => d.collection('reviewLists').doc(id + '__matome2')) : Promise.reject(new Error('nosid')); }
 /* 読む→合流。変わっていれば画面を描き直す（答えの途中は描き直さない） */
 function pull() {
   if (!sid()) { SY.state = 'off'; return Promise.resolve(false); }
@@ -730,10 +782,12 @@ function pull() {
     let ch = false;
     if (snap && snap.exists) { const d = snap.data(); if (d && typeof d.json === 'string') ch = adopt(JSON.parse(d.json)); }
     SY.state = 'ok'; SY.lastOk = Date.now(); paintSt();
+    flushFavQ();   /* 合言葉なしで付けた・つながらず送れなかった ☆ を、元のサイトへ送り直す */
     return ch;
   }).catch(e => { console.warn('matome pull', e); SY.state = 'error'; paintSt(); return false; });
 }
 function adopt(remote) {
+  if (!remote || remote.v !== 2) return false;   /* 前の版（v:1）の記録は読まない＝次の送信で v:2 に置き換わる */
   const before = JSON.stringify(ST);
   ST = M.merge(ST, remote);
   const ch = JSON.stringify(ST) !== before;
@@ -919,6 +973,88 @@ async function readSiteRecords() {
   return out;
 }
 
+/* ================= お気に入り（2026-12-09） =================
+   このアプリの記録 ST.fav["s:id"]={t,on}（合言葉で2台にそろう）に加えて、合言葉があれば元のサイトのお気に入りにも同じ問題を入れる・外す。
+   書き先は各サイトが読んでいる Firestore の文書（読んで→その1件だけ変えて→書く のトランザクション。サイト側はそれぞれ「項目ごとに新しい方」で合流する）:
+     英単語ノート  reviewLists/<合言葉>__vocab_note     json.favs[id]={t,on}
+     Gimmy英作文   reviewLists/<合言葉>__gimmy_compose  gm_fav[id]={on:1|0,t}
+     Nextstage     reviewLists/<合言葉>__nextstage_plus ns_fav[id]={on:1|0,t}
+     DET           reviewLists/<合言葉>__det_tpl        json.s.fav[id]={t,m,g,ja,s,au,src(,sja)} ＋ json.st に項目ごとの時刻（外すときは消して時刻だけ残す）
+     表現メモ      reviewLists/<合言葉>__phrase_note    json.favs[id]={t,on}（phrase_sync.js が端末の favIds にそろえる）
+   合言葉が無い端末では、このアプリの中だけに入る（その旨をトーストで伝える） */
+const favKey = (s, i) => M.key(s, String(i));
+const isFav = (s, i) => { const f = ST.fav && ST.fav[favKey(s, i)]; return !!(f && f.on); };
+function setFav(s, i, on) {
+  ST.fav = ST.fav || {};
+  ST.fav[favKey(s, i)] = { t: Date.now(), on: on ? 1 : 0, q: 1 };   /* q＝元のサイトへまだ書けていない（書けたら消す・合言葉が入ったときに送り直す） */
+  save(); schedulePush(300);
+}
+function favWritten(s, i, t) { const f = ST.fav && ST.fav[favKey(s, i)]; if (f && f.t === t && f.q) { delete f.q; save(); } }
+function repaintFavCard() {   /* ホームでは お気に入りのカードだけ描き直す（一覧の開閉はそのまま） */
+  if (V.view !== 'home') return;
+  const card = $('#favCard');
+  if (card) { const open = !!((card.querySelector('details') || {}).open); card.outerHTML = favCardHtml(); const d = $('#favCard details'); if (d && open) d.open = true; } else render();
+}
+function toggleFav(s, i) {
+  const on = !isFav(s, i);
+  setFav(s, i, on);
+  const t = ST.fav[favKey(s, i)].t;
+  document.querySelectorAll('[data-fav="' + favKey(s, i) + '"]').forEach(b => { b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; b.setAttribute('aria-label', on ? 'お気に入りから外す' : 'お気に入りに入れる'); });
+  repaintFavCard();
+  if (!sid()) { toast(on ? '⭐ お気に入りに入れました（合言葉が無いので ' + SITE_NAME[s] + ' 側には入りません）' : 'お気に入りから外しました'); return; }
+  siteFav(s, i, on, t).then(() => { favWritten(s, i, t); repaintFavCard(); toast(on ? '⭐ お気に入りに入れました（' + SITE_NAME[s] + ' にも登録）' : 'お気に入りから外しました（' + SITE_NAME[s] + ' からも）'); })
+    .catch(e => { console.warn('site fav', e); toast(on ? '⭐ このアプリのお気に入りに入れました（' + SITE_NAME[s] + ' 側への登録は、つながらずできませんでした。つながったら送り直します）' : 'お気に入りから外しました（' + SITE_NAME[s] + ' 側は、つながらず変えられませんでした。つながったら送り直します）'); });
+}
+/* 元のサイトへ書けていない ☆（q 付き）。合言葉があるとき、読み込み（pull）のあとや「今すぐ送る」で順に送り直す。押した時刻 t のまま書くので、サイト側であとに変えた分には負ける（2026-12-10 テスト係） */
+function favPending() { const f = ST.fav || {}; return Object.keys(f).filter(k => f[k] && f[k].q); }
+function flushFavQ() {
+  if (!sid() || SY.favBusy) return Promise.resolve(0);
+  const ks = favPending(); if (!ks.length) return Promise.resolve(0);
+  SY.favBusy = true; let n = 0;
+  return ks.reduce((p, k) => p.then(() => { const f = ST.fav[k], c = k.indexOf(':'), s = k.slice(0, c), i = k.slice(c + 1); return siteFav(s, i, !!f.on, f.t).then(() => { favWritten(s, i, f.t); n++; }).catch(e => { console.warn('fav flush', k, e); }); }), Promise.resolve())
+    .then(() => { SY.favBusy = false; if (n) { repaintFavCard(); if (favPending().length === 0) toast('元のサイトへ ☆ を ' + n + ' 件送りました'); } return n; });
+}
+/* サイトの文書を「読んで→直して→書く」。fn(data) は新しい文書の中身を返す（data は無ければ null） */
+function siteTx(name, fn) {
+  return db().then(d => { const ref = d.collection('reviewLists').doc(sid() + '__' + name);
+    return timeout(ref.firestore.runTransaction(tx => tx.get(ref).then(snap => { const cur = snap && snap.exists ? snap.data() : null; const w = fn(cur); if (w) tx.set(ref, w, { merge: true }); })), 10000); });
+}
+const J = (doc, k) => { try { return doc && typeof doc[k] === 'string' ? JSON.parse(doc[k]) : null; } catch (e) { return null; } };
+/* t＝☆を押した時刻（送り直しでも押した時刻のまま）。サイト側にそれ以上の時刻があれば書かない＝☆→外す を素早く押したときや、サイトであとに変えたときに古い方で上書きしない（2026-12-10 テスト係） */
+function siteFav(s, i, on, t) {
+  const id = String(i), now = t || Date.now(), at = Date.now(), it = item(s, id);
+  const newer = ex => !!(ex && (+ex.t || 0) >= now);
+  if (s === 'v') return siteTx('vocab_note', cur => { const U = J(cur, 'json') || {}; U.favs = U.favs || {}; if (newer(U.favs[id])) return null; U.favs[id] = { t: now, on: !!on }; return { json: JSON.stringify(U), updatedAt: at }; });
+  if (s === 'g') return siteTx('gimmy_compose', cur => { const f = Object.assign({}, (cur && cur.gm_fav) || {}); if (newer(f[id])) return null; f[id] = { on: on ? 1 : 0, t: now }; return { gm_fav: f, updatedAt: at }; });
+  if (s === 'n') return siteTx('nextstage_plus', cur => { const f = Object.assign({}, (cur && cur.ns_fav) || {}); if (newer(f[id])) return null; f[id] = { on: on ? 1 : 0, t: now }; return { ns_fav: f, updatedAt: at }; });
+  if (s === 'p') return siteTx('phrase_note', cur => { const o = J(cur, 'json') || {}; o.favs = o.favs || {}; if (newer(o.favs[id])) return null; o.favs[id] = { t: now, on: on ? 1 : 0 }; return { json: JSON.stringify(o), at }; });
+  if (s === 'd') return siteTx('det_tpl', cur => {
+    const o = J(cur, 'json') || {}, S = o.s || (o.s = { box: {}, last: {}, log: [], days: [], fav: {}, fbox: {}, lit: { fib: {}, rc: {}, miss: {} } }), st = o.st || (o.st = {});
+    S.fav = S.fav || {};
+    const SEP = '\u0001', key = k => 'fav' + SEP + id + SEP + k, stamp = k => { st[key(k)] = now; };
+    const old = S.fav[id] || {};
+    if (Math.max(+old.t || 0, +st[key('t')] || 0) >= now) return null;   /* サイトで入れた・外した時刻の方が新しい */
+    Object.keys(old).forEach(stamp);   /* いまある項目は全部「変えた」印（外すときは消した印になる） */
+    if (on && it) {
+      /* すでに ★ なら fr（どのコーナーで付けたか）などを持ち回る＝お気に入りの復習の形式が変わらない */
+      const f = Object.assign({}, old, { t: now, m: it.m, g: it.g || '', ja: it.ja || '', s: it.s, au: it.au || '', src: it.src || (it._short || '') });
+      if (it.sja) f.sja = it.sja;
+      S.fav[id] = f; Object.keys(f).forEach(stamp);
+    } else delete S.fav[id];
+    return { json: JSON.stringify(o), at };
+  });
+  return Promise.reject(new Error('unknown site'));
+}
+/* 問題の短い見出し（お気に入り一覧・結果など） */
+function itemLabel(s, i) {
+  const it = item(s, i); if (!it) return { en: DT.d[s] ? '（サイトに無い問題）' : '（' + SITE_NAME[s] + ' をまだ読み込めていません）', ja: '' };
+  if (s === 'v') return { en: it.word, ja: ((it.senses || [])[0] || {}).ja || '' };
+  if (s === 'g') return { en: it.en, ja: it.ja };
+  if (s === 'n') return { en: it.full || it.answer || '', ja: (it.no ? it.no + (it.sub ? '(' + it.sub + ')' : '') + '　' : '') + (it.ja || '') };
+  if (s === 'd') return { en: it.s, ja: it.sja || it.ja || '' };
+  return { en: it.en, ja: it.ja };
+}
+
 /* ================= 問題の整形（サイトごと） ================= */
 const weekKeyOf = M.weekKeyOf;
 function vocabGenre(w) { if (!w.src) return 'self'; if (w.src === 'note' && /^bizmate/i.test(String(w.srcRef || '').trim())) return 'biz'; return w.src; }
@@ -958,10 +1094,33 @@ function reviewCands(rec) {
   return out;
 }
 /* ================= 音声 ================= */
+/* 2026-12-09: 🔊ボタンは data-src / data-tx で持つ（以前は onclick="play(" + JSON.stringify(src) + ")" で " が入れ子になり、属性が壊れて一度も鳴らなかった）。
+   mp3 が無い・読めないときは、その英文を端末の読み上げ（speechSynthesis）で代用し、トーストで知らせる */
 const AUD = new Audio(); AUD.preload = 'auto';
-let lastAud = '';
-function play(src) { if (!src) return; try { AUD.pause(); } catch (e) {} lastAud = src; const p = AudioWarm.play(AUD, src); if (p && p.catch) p.catch(() => {}); }
-function stopAud() { try { AUD.pause(); } catch (e) {} }
+let lastAud = '', lastTx = '', playSeq = 0, playHandled = false;
+function play(src, tx) {
+  if (!src) return;
+  try { AUD.pause(); } catch (e) {}
+  if (window.speechSynthesis) try { speechSynthesis.cancel(); } catch (e) {}
+  lastAud = src; lastTx = tx || ''; const tok = ++playSeq; playHandled = false; AUD._tok = tok;   /* error イベント用にこの再生の番号を覚える */
+  let p = null;
+  try { p = AudioWarm.play(AUD, src); } catch (e) { return audioFail(tok); }
+  if (p && p.catch) p.catch(e => {
+    if (e && e.name === 'AbortError') return;                       /* 次の音声に差し替えられた＝失敗ではない */
+    if (e && e.name === 'NotAllowedError') { if (tok === playSeq) toast('音声を鳴らせませんでした。🔊 をもう一度押してください'); return; }
+    audioFail(tok);
+  });
+}
+AUD.addEventListener('error', () => audioFail(AUD._tok));   /* 再生を始めたときの番号で判定（今の playSeq だと、止めたあとに遅れて来た error でも読み上げてしまう） */
+function audioFail(tok) {
+  if (tok !== playSeq || playHandled) return;
+  playHandled = true;
+  if (lastTx && window.speechSynthesis) { toast('音声ファイルがないので、読み上げで代用します'); speakTTS(lastTx); }
+  else toast('この音声はまだありません');
+}
+function speakTTS(text) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(String(text)); u.lang = 'en-US'; u.rate = 0.95; speechSynthesis.speak(u); } catch (e) {} }
+function playBtn(b) { play(b.getAttribute('data-src') || '', b.getAttribute('data-tx') || ''); }
+function stopAud() { playSeq++; try { AUD.pause(); } catch (e) {} if (window.speechSynthesis) try { speechSynthesis.cancel(); } catch (e) {} }   /* playSeq を進める＝読み込み中だった音声の error が遅れて来ても、次の画面で読み上げない（2026-12-10 テスト係） */
 const AUDIO = {
   v: (it) => BASE.v + 'audio/' + it.id + '.mp3',
   vex: (it, si) => BASE.v + 'audio/' + it.id + '_' + ((si | 0) + 1) + '.mp3',
@@ -976,7 +1135,21 @@ function ansAudio(s, it, meta) {
   if (s === 'v') return meta && meta.f === 'fib' ? AUDIO.vex(it, meta.si | 0) : AUDIO.v(it);
   return AUDIO[s] ? AUDIO[s](it) : '';
 }
-const spk = (src, auto) => src ? '<button class="spk" type="button" onclick="play(' + JSON.stringify(src) + ')" aria-label="聞く"' + (auto ? ' data-auto="1"' : '') + '>🔊</button>' : '';
+/* 答えの音声に添える英文（答え合わせの自動再生で mp3 が無いときの読み上げ用・2026-12-10） */
+function ansText(Q) {
+  const it = Q.it; if (!it) return '';
+  if (Q.s === 'v') { const s = (it.senses || [])[Q.si] || {}; return Q.kind === 'fib' && s.ex ? s.ex : (it.word || ''); }
+  if (Q.s === 'n') return nsPlain(it);
+  if (Q.s === 'd') return it.s || '';
+  return it.en || '';
+}
+const spk = (src, tx) => src ? '<button class="spk" type="button" data-src="' + esc(src) + '"' + (tx ? ' data-tx="' + esc(tx) + '"' : '') + ' onclick="playBtn(this)" aria-label="聞く">🔊</button>' : '';
+/* 音声に添える英文（mp3 が無いときの読み上げ用） */
+function nsPlain(it) {
+  if (it.type === 'order') return (it.pre + ' ' + it.answer + ' ' + it.post).replace(/\s+/g, ' ').replace(/ \./g, '.').trim();
+  if (isBlankType(it.type)) { let k = 0; return it.stem.replace(/___/g, () => (it.blanks[k++] || [''])[0]).replace(/ \./g, '.'); }
+  return it.full || '';
+}
 
 /* ================= 採点ボタン（rv.js の rvGradeHtml と同じ形・サイトごとの言葉） ================= */
 const GRADE_TXT = {
@@ -1084,10 +1257,10 @@ const R_v = {
       return '<div class="q-sub" style="text-align:left;margin-bottom:4px">Type the missing letters to complete the text below</div>'
         + '<div class="q-sent">' + esc(Q.pre) + mid + esc(Q.post) + '</div>'
         + (Q.sub ? '<div id="clozeJa" style="margin-top:6px">' + (Q.hinted ? '<div class="q-sub" style="text-align:left">' + esc(Q.sub) + '</div>' : '<button type="button" class="btn-mini" onclick="vocabJa()">💡 日本語訳を表示（見ると②まで＝×）</button>') + '</div>' : '')
-        + '<div class="next-row"><button class="pri" onclick="submitQ()">答え合わせ</button></div><div class="q-sub">空欄のままでも答え合わせできます（答えを見て自己採点）</div>';
+        + '<div class="next-row"><button class="pri" onclick="submitQ()">答え合わせ</button></div><div class="q-sub pre-note">空欄のままでも答え合わせできます（答えを見て自己採点）</div>';
     }
     const s = (w.senses || [])[Q.si] || {};
-    return '<div class="q-prompt">' + esc(w.word) + '</div><div style="text-align:center">' + spk(AUDIO.v(w)) + '</div>'
+    return '<div class="q-prompt">' + esc(w.word) + '</div><div style="text-align:center">' + spk(AUDIO.v(w), w.word) + '</div>'
       + '<div class="q-sub">' + esc(s.pos ? '（' + s.pos + 'としての意味）' : '') + '</div>'
       + '<div class="choices">' + Q.choices.map((c, i) => '<button class="choice" data-ci="' + i + '" onclick="vocabChoose(' + i + ')">' + esc(c) + '</button>').join('') + '</div>';
   },
@@ -1107,16 +1280,37 @@ const R_v = {
   ans(Q, r) {
     const w = Q.it, s = (w.senses || [])[Q.si] || {};
     let h = '';
-    if (Q.kind === 'fib') {
-      if (!r.match && r.yours) h += '<div class="diff-box">' + diffChars(r.yours, Q.answer) + '</div>';
-      h += '<div class="ans-line">' + esc(Q.answer) + '</div>';
-    } else h += '<div class="ans-line">' + esc(Q.answer) + '</div>';
-    h += '<div class="q-sub" style="margin-top:6px">' + esc(w.word) + ' … ' + esc(s.ja || '') + '</div>';
-    if (s.ex) h += '<div class="ex-box" style="margin-top:10px"><div>' + spk(AUDIO.vex(w, Q.si)) + '<span>' + markTarget(s.ex, s.target || w.word) + '</span></div>' + (s.exJa ? '<div class="ex-ja">' + esc(s.exJa) + '</div>' : '') + '</div>';
-    if (w.origin && w.origin.note) h += '<details class="fold"><summary>語源をひらく</summary><div style="margin-top:6px">' + (w.origin.parts || []).map(p => esc(p.p) + '（' + esc(p.type) + '：' + esc(p.mean) + '）').join(' ＋ ') + '</div><div class="muted" style="margin-top:4px">' + esc(w.origin.note) + '</div></details>';
+    if (Q.kind === 'fib' && !r.match && r.yours) h += '<div class="diff-box">' + diffChars(r.yours, Q.answer) + '</div>';
+    /* 4択は選択肢の緑で答えが分かるので大きい太字は出さない。穴埋めは答えの語を大きく、同じ語ならその下で繰り返さない（2026-12-10 使い手係） */
+    const fib = Q.kind === 'fib', sameW = fib && normAns(Q.answer) === normAns(w.word);
+    if (fib) h += '<div class="ans-line">' + esc(Q.answer) + '</div>';
+    h += '<div class="ans-word">' + spk(AUDIO.v(w), w.word) + (sameW ? '' : '<b>' + esc(w.word) + '</b>') + (w.ipa ? '<span class="w-ipa" style="margin:0 6px">' + esc(w.ipa) + '</span>' : '') + (fib ? '<span class="muted">' + esc(s.ja || '') + '</span>' : '') + '</div>';
+    if (s.ex) h += '<div class="ex-box" style="margin-top:10px"><div class="ex-en">' + spk(AUDIO.vex(w, Q.si), s.ex) + '<span>' + markTarget(s.ex, s.target || w.word) + '</span></div>' + (s.exJa ? '<div class="ex-ja">' + esc(s.exJa) + '</div>' : '') + '</div>';
+    Q.extraHtml = vocabCardHtml(w, Q.si);   /* 長いので採点ボタンのあとに（reveal が足す） */
     return h;
   }
 };
+/* 英単語ノートのカードと同じ中身（2026-12-09）。語源の note・まぎらわしい語の説明はサイトと同じく <b> を含むのでそのまま入れる */
+function vocabCardHtml(w, si) {
+  const senses = w.senses || [];
+  let h = '<div class="vcard"><div class="box-title">📕 英単語ノートのカード</div>';
+  if ((w.tags || []).length) h += '<div class="w-tags">' + w.tags.map(t => '<span class="chip">' + esc(t) + '</span>').join('') + '</div>';
+  senses.forEach((x, i) => {
+    h += '<div class="sense' + (i === si ? ' asked' : '') + '"><div class="sense-head">' + (x.pos ? '<span class="pos">' + esc(x.pos) + '</span>' : '') + '<span class="sense-ja">' + esc(x.ja || '') + '</span>' + (i === si && senses.length > 1 ? '<span class="chip">出題した意味</span>' : '') + '</div>';
+    if (x.def) h += '<div class="sense-def">' + esc(x.def) + '</div>';
+    if (x.ex) h += '<div class="ex-box"><div class="ex-en">' + spk(AUDIO.vex(w, i), x.ex) + '<span>' + markTarget(x.ex, x.target || w.word) + '</span></div>' + (x.exJa ? '<div class="ex-ja">' + esc(x.exJa) + '</div>' : '') + '</div>';
+    if (x.colloc && x.colloc.length) h += '<div class="colloc">' + x.colloc.map(c => '<span class="chip">' + esc(c) + '</span>').join('') + '</div>';
+    h += '</div>';
+  });
+  const o = w.origin || {};
+  if ((o.parts && o.parts.length) || o.note) h += '<div class="origin-box"><div class="box-title">🧬 語源（部品でおぼえる）</div>'
+    + ((o.parts || []).length ? '<div class="origin-parts">' + o.parts.map(p => '<span class="opart">' + esc(p.p) + '<em>' + esc(p.type) + '：' + esc(p.mean) + '</em></span>').join('<span class="oplus">＋</span>') + '</div>' : '')
+    + (o.note ? '<div class="origin-note">' + o.note + '</div>' : '') + '</div>';
+  if ((w.family || []).length) h += '<div class="fam-box"><div class="box-title">🌱 語族（同じ単語から生まれた形）</div>' + w.family.map(f => '<div class="fam-item"><b>' + esc(f.w) + '</b>' + (f.pos ? '<span class="fpos">' + esc(f.pos) + '</span>' : '') + '<span>' + esc(f.ja) + '</span></div>').join('') + '</div>';
+  if ((w.mates || []).length) h += '<div class="mate-box"><div class="box-title">🌳 同じ語根の仲間</div>' + w.mates.map(m => '<div class="mate-item"><b>' + esc(m.w) + '</b> … ' + esc(m.ja) + '</div>').join('') + '</div>';
+  if ((w.confuse || []).length) h += '<div class="conf-box"><div class="box-title">⚠️ まぎらわしい語</div>' + w.confuse.map(c => '<div class="conf-item"><b>' + esc(c.w) + '</b> … ' + c.ja + '</div>').join('') + '</div>';
+  return h + '</div>';
+}
 function vocabJa() { const Q = V.q; if (!Q || Q.revealed) return; Q.hinted = true; const b = $('#clozeJa'); if (b) b.innerHTML = '<div class="q-sub" style="text-align:left">' + esc(Q.sub) + '</div><div class="muted">日本語訳を見たので、正解しても ② 惜しい（×）で付けます</div>'; const c = document.querySelector('.ci'); if (c) c.focus(); }
 function vocabChoose(ci) {
   const Q = V.q; if (!Q || Q.revealed) return;
@@ -1130,10 +1324,10 @@ const R_g = {
   ask(Q) { return '<div class="muted">' + esc(Q.it.patternJa || '') + '</div><div class="g-ja">' + esc(Q.it.ja) + '</div><div class="next-row"><button class="pri" onclick="submitQ(true)">答えを見る</button></div><div class="muted">まず声に出して英語を言ってから「答えを見る」</div>'; },
   ans(Q) {
     const it = Q.it, les = ((DT.d.g || {}).lessons || []).find(l => l.lessonId === it.lesson) || {};
-    return '<div class="g-en">' + esc(it.en) + ' ' + spk(AUDIO.g(it)) + '</div>'
+    return '<div class="g-en">' + esc(it.en) + ' ' + spk(AUDIO.g(it), it.en) + '</div>'
       + '<div><span class="pill">' + esc(it.pattern || '') + '</span></div>'
       + '<div class="g-meta">' + esc(it.explanation || '') + '</div>'
-      + ((it.apply || []).length ? '<ul class="apply">' + it.apply.map((a, n) => '<li><div class="aj">' + esc(a.ja) + '</div><div class="ae">' + esc(a.en) + ' ' + spk(AUDIO.gap(it, n)) + '</div></li>').join('') + '</ul>' : '')
+      + ((it.apply || []).length ? '<ul class="apply">' + it.apply.map((a, n) => '<li><div class="aj">' + esc(a.ja) + '</div><div class="ae">' + esc(a.en) + ' ' + spk(AUDIO.gap(it, n), a.en) + '</div></li>').join('') + '</ul>' : '')
       + (it.src ? '<div class="muted">出典 <a href="' + esc(it.src) + '" target="_blank" rel="noopener" style="color:var(--sub)">' + esc(les.postedAt || '') + ' のリール</a></div>' : '');
   }
 };
@@ -1168,6 +1362,7 @@ function nsExplHtml(it) {
 function nsAltsHtml(it) {
   if (it.type !== 'choice') return '';
   const cm = it.cm || [], rows = [];
+  if (!it.choices.some((c, k) => k + 1 !== it.answer && cm[k])) return '';   /* 誤答の意味が無いなら、正解だけの表は出さない（答えと二重になる・2026-12-10） */
   it.choices.forEach((c, k) => { const ok = k + 1 === it.answer, m = cm[k] || ''; if (!m && !ok) return; rows.push('<div class="alt' + (ok ? ' ok' : '') + '"><span class="an">' + '①②③④⑤'[k] + '</span><span class="ae">' + esc(c) + '</span>' + (ok ? '<span class="an">✓ 正解</span>' : '') + (m ? '<span class="am">' + esc(m) + '</span>' : '') + '</div>'); });
   return rows.length ? '<div class="alts"><div class="lab">選択肢の意味</div>' + rows.join('') + '</div>' : '';
 }
@@ -1181,7 +1376,7 @@ const R_n = {
     else body = '<textarea class="ta" id="nsWrite" placeholder="英語で書く" autocapitalize="off" spellcheck="false"></textarea>';
     return '<div class="row"><span class="qno">' + esc(it.no + (it.sub ? '(' + it.sub + ')' : '')) + '</span><span class="muted">Point ' + esc(it.point) + '｜' + esc(P.title || '') + ' ／ ' + esc(NS_TYPE[it.type] || it.type) + '</span></div>'
       + '<div class="q-ja" id="nsJa">' + nsJaQHtml(Q) + '</div>' + body
-      + '<div class="next-row"><button class="pri" onclick="submitQ()">提出（答えを見る）</button>' + (it.type === 'write' || it.type === 'choice' ? '' : '<button onclick="nsClear()">消す</button>') + '</div><div class="muted" id="nsNote">' + (it.type === 'choice' ? '選んだら「提出」。' : '') + '空欄のまま提出すると、答えを見て自己採点になります</div>';
+      + '<div class="next-row"><button class="pri" onclick="submitQ()">提出（答えを見る）</button>' + (it.type === 'write' || it.type === 'choice' ? '' : '<button onclick="nsClear()">入力を消す</button>') + '</div><div class="muted pre-note" id="nsNote">' + (it.type === 'choice' ? '選んだら「提出」。' : '') + '空欄のまま提出すると、答えを見て自己採点になります</div>';
   },
   bind(Q) {
     const it = Q.it; Q.built = []; Q.chosen = 0;
@@ -1208,7 +1403,7 @@ const R_n = {
     const it = Q.it;
     const ja = $('#nsJa'); if (ja) ja.innerHTML = nsJaHtml(it);
     if (it.type === 'order') nsRenderOrder(Q); if (it.type === 'choice') nsRenderChoice(Q);
-    return '<div class="ans"><div class="lab">正解</div><div class="en">' + nsAnswerHtml(it) + ' ' + spk(AUDIO.n(it)) + '</div>' + (r.yours ? '<div class="yours">あなたの答え: ' + esc(r.yours) + '</div>' : r.empty ? '<div class="yours">答えずに提出しました</div>' : '') + '</div>'
+    return '<div class="ans"><div class="lab">正解</div><div class="en">' + nsAnswerHtml(it) + ' ' + spk(AUDIO.n(it), nsPlain(it)) + '</div>' + (r.yours ? '<div class="yours">あなたの答え: ' + esc(r.yours) + '</div>' : r.empty ? '<div class="yours">答えずに提出しました</div>' : '') + '</div>'
       + (r.match ? '' : r.note ? '<div class="auto ng">参考: ' + esc(r.note) + (it.type === 'choice' ? '' : '（言い換えでも文法が合っていれば①・②にできます）') + '</div>' : '')
       + ((Q.extraHtml = nsAltsHtml(it) + nsExplHtml(it)), '');   /* 長い部分は採点ボタンのあとに（reveal が足す） */
   }
@@ -1220,7 +1415,7 @@ function nsRenderOrder(Q) {
 }
 function nsTap(i) { const Q = V.q; if (!Q || Q.revealed || Q.built.indexOf(i) >= 0) return; Q.built.push(i); nsRenderOrder(Q); }
 function nsUntap(k) { const Q = V.q; if (!Q || Q.revealed) return; Q.built.splice(k, 1); nsRenderOrder(Q); }
-function nsRenderChoice(Q) { const el = $('#opts'); if (!el) return; el.innerHTML = Q.it.choices.map((c, i) => '<button type="button" class="' + (Q.chosen === i + 1 ? 'sel' : '') + ' ' + (Q.revealed && Q.it.answer === i + 1 ? 'right' : '') + '" onclick="nsChoose(' + (i + 1) + ')" ' + (Q.revealed ? 'disabled' : '') + '>' + '①②③④⑤'[i] + ' ' + esc(c) + '</button>').join(''); }
+function nsRenderChoice(Q) { const el = $('#opts'); if (!el) return; el.innerHTML = Q.it.choices.map((c, i) => '<button type="button" class="' + (Q.chosen === i + 1 ? 'sel' : '') + ' ' + (Q.revealed && Q.it.answer === i + 1 ? 'ans-right' : '') + '" onclick="nsChoose(' + (i + 1) + ')" ' + (Q.revealed ? 'disabled' : '') + '>' + '①②③④⑤'[i] + ' ' + esc(c) + '</button>').join(''); }
 function nsChoose(n) { const Q = V.q; if (!Q || Q.revealed) return; Q.chosen = Q.chosen === n ? 0 : n; nsRenderChoice(Q); const nn = $('#nsNote'); if (nn) nn.textContent = Q.chosen ? '「提出（答えを見る）」で答え合わせ' : '選んだら「提出」。空欄のまま提出すると、答えを見て自己採点になります'; }
 function nsClear() { const Q = V.q; if (!Q || Q.revealed) return; if (Q.it.type === 'order') { Q.built = []; nsRenderOrder(Q); } document.querySelectorAll('.q-stem input').forEach(i => { i.value = ''; }); }
 
@@ -1253,18 +1448,18 @@ const R_d = {
     let h = head;
     if (g === 'wpx') {
       h += '<img class="photo" alt="お題の写真" src="' + esc(photoURL(ph[k.p] || '')) + '" style="margin-bottom:10px"><div class="big" style="font-weight:700">' + esc(k.ask || ('この写真の' + k.q + 'について、英語で1文で述べなさい。')) + '</div>'
-        + (f === 'w' ? ta('ここに英語で書く（書かずに声に出して言ってもOK）') : '<div class="muted" style="margin-top:8px">写真を見て、声に出して1文で言ってから「答え」。</div>')
-        + '<div class="row" style="margin-top:8px"><button type="button" id="detH" onclick="detHint()">ヒント：使う表現</button></div><div id="detHint" class="muted" style="margin-top:6px"></div>';
+        + (f === 'w' ? ta('ここに英語で書く（書かずに声に出して言ってもOK）') : '<div class="muted" style="margin-top:8px">写真を見て、声に出して1文で言ってから「答えを見る」。</div>')
+        + '<div class="row" style="margin-top:8px"><button type="button" id="detH" onclick="detHint()">ヒント：使う表現（見ると②まで＝×）</button></div><div id="detHint" class="muted" style="margin-top:6px"></div>';
     } else if (g === 'rul') {
       h += '<div class="big" style="font-weight:700;margin:6px 0 10px">' + esc(k.sja) + '</div><div class="muted">' + (rulPlan(k) ? 'もっとよく書ける文' : 'まちがいのある文') + '</div><div class="rng" style="font-size:16px">' + rulX(k) + esc(k.ng) + '</div>'
-        + (f === 'w' ? ta(rulPlan(k) ? '書き言葉らしく書き直す' : '正しく直して書く') : '<div class="muted" style="margin-top:8px">' + (rulPlan(k) ? '書き言葉らしく直して' : '正しく直して') + '、声に出して言ってから「答え」。</div>')
-        + '<div class="row" style="margin-top:8px"><button type="button" id="detH" onclick="detHint()">ヒント：ルール</button></div><div id="detHint" class="muted" style="margin-top:6px"></div>';
+        + (f === 'w' ? ta(rulPlan(k) ? '書き言葉らしく書き直す' : '正しく直して書く') : '<div class="muted" style="margin-top:8px">' + (rulPlan(k) ? '書き言葉らしく直して' : '正しく直して') + '、声に出して言ってから「答えを見る」。</div>')
+        + '<div class="row" style="margin-top:8px"><button type="button" id="detH" onclick="detHint()">ヒント：ルール（見ると②まで＝×）</button></div><div id="detHint" class="muted" style="margin-top:6px"></div>';
     } else {
       h += '<div class="muted">' + esc(k.ja) + '</div><div class="big" style="font-weight:700;margin:6px 0 10px">' + esc(k.sja) + '</div>';
-      if (f === 'w') h += ta('この日本語を英語で書く（使う形はヒントで見られます）') + '<div class="row" style="margin-top:8px"><button type="button" id="detH" onclick="detHint()">ヒント：使う形</button></div><div id="detHint" class="muted" style="margin-top:6px"></div>';
-      else h += '<div style="font-size:16.5px;line-height:1.8">' + maskHTML(k.s, k.ms || k.m) + '</div><div class="muted" style="margin-top:8px">頭文字だけ見えている部分を、声に出して言ってから「答え」（文まるごと言えるとなお良い）。</div>';
+      if (f === 'w') h += ta('この日本語を英語で書く（使う形はヒントで見られます）') + '<div class="row" style="margin-top:8px"><button type="button" id="detH" onclick="detHint()">ヒント：使う形（見ると②まで＝×）</button></div><div id="detHint" class="muted" style="margin-top:6px"></div>';
+      else h += '<div style="font-size:16.5px;line-height:1.8">' + maskHTML(k.s, k.ms || k.m) + '</div><div class="muted" style="margin-top:8px">頭文字だけ見えている部分を、声に出して言ってから「答えを見る」（文まるごと言えるとなお良い）。</div>';
     }
-    return h + '<div class="next-row"><button class="pri" onclick="submitQ(true)">答え</button></div>';
+    return h + '<div class="next-row"><button class="pri" onclick="submitQ(true)">答えを見る</button></div>';
   },
   check(Q) { const ta = $('#detTa'); const v = ta ? ta.value.trim() : ''; if (ta) ta.readOnly = true; return { empty: !v, match: false, yours: v, selfOnly: true }; },
   ans(Q, r) {
@@ -1274,14 +1469,14 @@ const R_d = {
     else h += (g === 'rul' ? '' : '<div class="muted">' + esc(k.ja) + '</div>') + '<div style="font-weight:700;margin:4px 0 10px">' + esc(k.sja) + '</div>';
     if (detMode() === 'w' && !typed) h += '<div class="muted" style="margin-bottom:8px">あなたの文：（書いていません）</div>';
     if (typed) { const d = diffWordsHtml(typed, k.s), same = d.same && (g !== 'rul' || rulExact(typed) === rulExact(k.s)); h += '<div class="muted">あなたの文' + (d.same ? '' : '（赤の取り消し線＝よけいな語・緑の下線＝足りない語）') + '</div><div style="font-size:15.5px;line-height:1.9;margin-bottom:8px">' + (same ? '<b style="color:var(--ok)">✓ 模範とぴったり同じ</b>' : d.same ? esc(typed) + '<div class="muted">単語は同じです。カンマ・ピリオド・大文字を、下の文とくらべてください。</div>' : d.html) + '</div>'; }
-    if (g === 'wpx') return h + '<div class="muted">模範の1文</div><div style="font-size:16.5px;line-height:1.8">' + keyHTML(k.s, [k]) + ' ' + spk(AUDIO.d(k)) + '</div><div class="row" style="margin-top:8px"><span class="role">テンプレ' + esc(k.r) + '</span><span class="ken">' + tplHTML(k.g || k.m) + '</span><span class="kja">' + esc(k.ja) + '</span></div>';
-    if (g === 'rul') return h + '<div style="font-weight:700;margin-top:6px">' + esc(k.t) + '</div><div class="rng">' + rulX(k) + esc(k.ng) + '</div><div class="rok">✓ ' + keyHTML(k.s, [{ m: k.m, c: 'supk' }]) + ' ' + spk(AUDIO.d(k)) + '</div><div class="why">💡 ' + esc(k.why) + '</div>';
+    if (g === 'wpx') return h + '<div class="muted">模範の1文</div><div style="font-size:16.5px;line-height:1.8">' + keyHTML(k.s, [k]) + ' ' + spk(AUDIO.d(k), k.s) + '</div><div class="row" style="margin-top:8px"><span class="role">テンプレ' + esc(k.r) + '</span><span class="ken">' + tplHTML(k.g || k.m) + '</span><span class="kja">' + esc(k.ja) + '</span></div>';
+    if (g === 'rul') return h + '<div style="font-weight:700;margin-top:6px">' + esc(k.t) + '</div><div class="rng">' + rulX(k) + esc(k.ng) + '</div><div class="rok">✓ ' + keyHTML(k.s, [{ m: k.m, c: 'supk' }]) + ' ' + spk(AUDIO.d(k), k.s) + '</div><div class="why">💡 ' + esc(k.why) + '</div>';
     const cls = g === 'sup' ? 'supk' : g === 'rsn' ? 'rsnk' : 'topk';
-    return h + '<div class="muted">模範の文</div><div style="font-size:16.5px;line-height:1.8">' + keyHTML(k.s, (k.ms || [k.m]).map(m => ({ m, c: cls }))) + ' ' + spk(AUDIO.d(k)) + '</div><div class="row" style="margin-top:8px"><span class="ken">' + tplHTML(k.g || k.m) + '</span></div>' + (k.why ? '<div class="why">💡 ' + esc(k.why) + '</div>' : k.use ? '<div class="why">💡 ' + esc(k.use) + '</div>' : '');
+    return h + '<div class="muted">模範の文</div><div style="font-size:16.5px;line-height:1.8">' + keyHTML(k.s, (k.ms || [k.m]).map(m => ({ m, c: cls }))) + ' ' + spk(AUDIO.d(k), k.s) + '</div><div class="row" style="margin-top:8px"><span class="ken">' + tplHTML(k.g || k.m) + '</span></div>' + (k.why ? '<div class="why">💡 ' + esc(k.why) + '</div>' : k.use ? '<div class="why">💡 ' + esc(k.use) + '</div>' : '');
   },
   rateQ(Q) { const g = Q.it._g, f = detMode(); return g === 'wpx' ? '同じ内容を' + (f === 'w' ? '書けた' : '言えた') + 'ら①（ちがう言い方でも、写真に合っていればOK）' : g === 'rul' ? 'ルールの所が直っていれば①（ほかの正しい言い方でもOK）' : f === 'w' ? 'この形を使って書けたら①（ほかの単語はちがってもOK）' : '頭文字だけだった部分（答えでは色のマーカー）を言えたら①'; }
 };
-function detHint() { const Q = V.q; if (!Q || Q.revealed) return; const k = Q.it, el = $('#detHint'), b = $('#detH'); if (!el) return; el.innerHTML = k._g === 'rul' ? 'ルール：' + esc(k.t) : k._g === 'wpx' ? '使う表現：<b>' + esc(k.ja) + '</b>' : '使う形：<span class="ken">' + tplHTML(k.g || k.m) + '</span>'; if (b) b.disabled = true; }
+function detHint() { const Q = V.q; if (!Q || Q.revealed) return; const k = Q.it, el = $('#detHint'), b = $('#detH'); if (!el) return; Q.hinted = true; el.innerHTML = (k._g === 'rul' ? 'ルール：' + esc(k.t) : k._g === 'wpx' ? '使う表現：<b>' + esc(k.ja) + '</b>' : '使う形：<span class="ken">' + tplHTML(k.g || k.m) + '</span>') + '<div class="muted">ヒントを見たので、②までで付けます（②＝×）</div>'; if (b) b.disabled = true; }
 
 /* ---- 表現メモ ---- */
 const relEn = r => typeof r === 'string' ? r : String((r && r.en) || '');
@@ -1309,11 +1504,11 @@ const R_p = {
     if (core) pts.push('中心の表現 <b>' + esc(core) + '</b>' + (p.coreJa ? '（' + esc(p.coreJa) + '）' : '') + ' を使えたか');
     if (p.caution) pts.push('注意：' + esc(p.caution));
     pts.push('伝えたい意味が伝わる英語だったか（模範例と同じ言い方でなくてよい）');
-    return '<div class="ans-block"><div class="ans-label">模範例（言い方の一例。同じでなくてOK）</div><div class="ans-en">' + esc(p.en) + ' ' + spk(AUDIO.p(p)) + '</div></div>'
+    return '<div class="ans-block"><div class="ans-label">模範例（言い方の一例。同じでなくてOK）</div><div class="ans-en">' + esc(p.en) + ' ' + spk(AUDIO.p(p), p.en) + '</div></div>'
       + '<div class="check-pts"><b>確認するポイント</b><br>・' + pts.join('<br>・') + '</div>'
       + (p.explanation ? '<div class="mini-exp">💡 ' + esc(p.explanation) + '</div>' : '')
       + (p.related && p.related.length ? '<div class="mini-exp"><b>言い換え:</b> ' + relHtml(p.related) + '</div>' : '')
-      + ((p.apply || []).length ? '<div class="ans-block"><div class="ans-label">🚀 応用（別の場面で使うと）</div>' + p.apply.map(a => '<div class="muted">' + esc(a.ja) + '</div><div class="ans-en">' + esc(a.en) + ' ' + spk(AUDIO.pap(p)) + '</div>').join('') + '</div>' : '');
+      + ((p.apply || []).length ? '<div class="ans-block"><div class="ans-label">🚀 応用（別の場面で使うと）</div>' + p.apply.map(a => '<div class="muted">' + esc(a.ja) + '</div><div class="ans-en">' + esc(a.en) + ' ' + spk(AUDIO.pap(p), a.en) + '</div>').join('') + '</div>' : '');
   }
 };
 function pnHintMenu() { const Q = V.q; if (!Q || Q.revealed) return; Q.hintMenu = true; pnHintBox(); }
@@ -1354,7 +1549,7 @@ function renderHome() {
   let h = '';
   /* 今の回 */
   h += '<div class="card"><h2>📅 今の回</h2>';
-  if (!r) h += '<div class="muted">まず第1回（朝）＝新規100問（5サイト×20問）から始めます。回は始めたときに中身が決まり、PCとスマホで同じ順番になります。</div><div style="margin-top:12px"><button class="pri big" onclick="startRound()">第1回（朝）を始める</button></div>';
+  if (!r) h += '<div class="muted">まず第1回（夜）＝新規100問（5サイト×20問）から始めます。次の朝は、夜で×だった問題を全部復習します。回は始めたときに中身が決まり、PCとスマホで同じ順番になります。</div><div style="margin-top:12px"><button class="pri big" onclick="startRound()">第1回（夜）を始める</button></div>';
   else if (r.sum || !r.items) h += '<div class="muted">古い回の記録だけがあります。</div><div style="margin-top:12px"><button class="pri big" onclick="startRound()">第' + (no + 1) + '回（' + kindName(M.nextKind(ST)) + '）を始める</button></div>';
   else if (left > 0 && !(+r.done || 0)) {
     const done = r.items.length - left;
@@ -1376,6 +1571,8 @@ function renderHome() {
     + '<div class="muted" style="margin-top:8px">○は①だけ。正答率＝○÷解いた回数（朝・夜・このコーナーを全部数える）。80%を超えたら「定着」＝1回目で○なら、その時点で定着です。90%以上は100%として数えます。</div>'
     + (mc.weak ? '<div class="row" style="margin-top:10px"><span class="muted">定着率を上げる：</span>' + [10, 20, 30].filter(n => n < mc.weak).concat([0]).map(n => '<button onclick="startWeak(' + n + ')">' + (n ? n + '問' : 'ぜんぶ（' + mc.weak + '）') + '</button>').join('') + '</div><div class="muted" style="margin-top:4px">正答率の低い順。ここで解いた分も正答率に入ります（朝・夜の回には影響しません）。</div>' : '<div class="muted" style="margin-top:8px">まだ（80%以下）の問題が出たら、ここから練習できます。</div>')
     + '</div>';
+  /* お気に入り */
+  h += favCardHtml();
   /* 設定 */
   h += '<div class="card"><h2>⚙️ 設定</h2>'
     + '<div class="row" style="margin-bottom:8px"><span style="min-width:9em">DET 短文制作</span><span class="seg"><button class="' + (detMode() === 'w' ? 'on' : '') + '" onclick="setCfg(\'det\',\'w\');render()">✍️ 書く</button><button class="' + (detMode() === 's' ? 'on' : '') + '" onclick="setCfg(\'det\',\'s\');render()">🗣 言う</button></span></div>'
@@ -1397,6 +1594,32 @@ function renderHome() {
   }
   $('#app').innerHTML = h;
   paintSt();
+}
+/* お気に入り（2026-12-09）。読めているサイトのデータに無い問題は出さない。新しく入れた順 */
+function favCardHtml() {
+  const f = ST.fav || {};
+  const keys = M.favKeys(ST).filter(k => { const i = k.indexOf(':'); return !DT.d[k.slice(0, i)] || existsKey(k); }).sort((a, b) => (+f[b].t || 0) - (+f[a].t || 0));
+  let h = '<div class="card" id="favCard"><h2>⭐ お気に入り</h2>';
+  if (!keys.length) return h + '<div class="muted">問題の画面の右上の ☆ を押すと、ここに集まります。合言葉があれば、元のサイト（英単語ノート・Gimmy英作文・Nextstage問題集・DET・表現メモ）のお気に入りにも同時に入ります。</div></div>';
+  const by = {}; keys.forEach(k => { by[k[0]] = (by[k[0]] || 0) + 1; });
+  h += '<div class="row" style="margin-bottom:8px">' + SITES.filter(s => by[s]).map(s => '<span class="chip s-' + s + '">' + SITE_ICON[s] + ' ' + esc(SITE_NAME[s]) + ' ' + by[s] + '</span>').join('') + '</div>'
+    + '<div class="row"><span class="muted">解く：</span>' + [10, 20, 30].filter(n => n < keys.length).concat([0]).map(n => '<button onclick="startFav(' + n + ')">' + (n ? n + '問' : 'ぜんぶ（' + keys.length + '）') + '</button>').join('') + '</div>'
+    + '<div class="muted" style="margin-top:4px">ランダムに出ます。ここで解いた分も正答率に入ります（朝・夜の回には影響しません）。' + (sid() ? (favPending().length ? '<br>元のサイトへまだ送れていない ☆ が ' + favPending().length + ' 件あります（つながると送り直します）。<button type="button" class="btn-mini" onclick="flushFavQ()">今すぐ送る</button>' : '') : '合言葉が無いので、元のサイトのお気に入りには入っていません（合言葉を入れると送ります）。') + '</div>'
+    + '<details class="fold"><summary>一覧（' + keys.length + '件）</summary><ul class="favlist">' + keys.map(k => { const i = k.indexOf(':'), s = k.slice(0, i), id = k.slice(i + 1), L = itemLabel(s, id); return '<li><span class="chip s-' + s + '">' + SITE_ICON[s] + '</span><span class="fl"><b>' + esc(L.en) + '</b><span class="muted">' + esc(L.ja) + '</span></span>' + favBtnHtml(s, id) + '</li>'; }).join('') + '</ul></details>';
+  return h + '</div>';
+}
+const favBtnHtml = (s, i) => { const on = isFav(s, i); return '<button type="button" class="favb' + (on ? ' on' : '') + '" data-fav="' + favKey(s, i) + '" data-s="' + s + '" data-i="' + esc(String(i)) + '" onclick="favClick(this)" aria-label="' + (on ? 'お気に入りから外す' : 'お気に入りに入れる') + '">' + (on ? '★' : '☆') + '</button>'; };
+function favClick(b) { toggleFav(b.getAttribute('data-s'), b.getAttribute('data-i')); }
+/* お気に入りを解く（記録する・回には入れない＝定着コーナーと同じ扱い） */
+async function startFav(n) {
+  $('#app').innerHTML = '<div class="card"><div class="muted">問題データを読んでいます…</div></div>';
+  await loadAll(false);
+  const keys = M.pickFav(ST, n, M.rng('f|' + Date.now()), existsKey);
+  const unread = M.favKeys(ST).filter(k => !DT.d[k.slice(0, k.indexOf(':'))]);   /* 読めていないサイトの分は消えたのではなく出せないだけ（2026-12-10 テスト係） */
+  if (!keys.length) { go('home'); return toast(unread.length ? '読み込めていないサイトのお気に入り（' + unread.length + '件）は、今は出せません' : 'お気に入りの問題がありません'); }
+  if (unread.length) toast('読み込めていないサイトの ' + unread.length + ' 件は入っていません');
+  V.run = { kind: 'fav', no: 0, items: keys.map(k => { const i = k.indexOf(':'); return [k.slice(0, i), k.slice(i + 1), {}]; }), idx: 0, prac: false, res: [] };
+  V.view = 'q'; renderQ(); window.scrollTo(0, 0);
 }
 function dataCardHtml() {
   return '<h2>🗂 問題データ</h2><div class="muted">各サイトの公開ページから読みます（サイトに問題が増えると、次に回を始めるときから反映）。</div>'
@@ -1531,10 +1754,10 @@ function renderQ() {
   if (!Q.it) { /* データに無い問題（サイトで消えた等）は飛ばす */ run.idx++; return renderQ(); }
   warmNext();
   const total = run.items.length, isRev = !!(Q.meta && Q.meta.r);
-  const label = run.kind === 'round' ? roundTitle(run.no) : run.kind === 'weak' ? '🏆 定着率を上げる' : '🔁 もう一度（練習・記録しない）';
+  const label = run.kind === 'round' ? roundTitle(run.no) : run.kind === 'weak' ? '🏆 定着率を上げる' : run.kind === 'fav' ? '⭐ お気に入り' : '🔁 もう一度（練習・記録しない）';
   let h = '<div class="topbar"><span>' + esc(label) + '　' + (run.idx + 1) + ' / ' + total + '</span><button onclick="quitRun()">' + (run.kind === 'round' ? 'やめる（続きはホームから）' : 'やめる') + '</button></div>'
     + '<div class="bar"><i style="width:' + Math.round(run.idx / total * 100) + '%"></i></div>'
-    + '<div class="card"><div class="q-site"><span class="chip s-' + Q.s + '">' + SITE_ICON[Q.s] + ' ' + esc(SITE_NAME[Q.s]) + '</span>' + (run.kind === 'round' ? '<span class="chip ' + (isRev ? 'rev">復習' : 'new">新規') + '</span>' : '') + statChip(Q) + '</div>'
+    + '<div class="card"><div class="q-site"><span class="chip s-' + Q.s + '">' + SITE_ICON[Q.s] + ' ' + esc(SITE_NAME[Q.s]) + '</span>' + (run.kind === 'round' ? '<span class="chip ' + (isRev ? 'rev">復習' : 'new">新規') + '</span>' : '') + statChip(Q) + '<span class="right">' + favBtnHtml(Q.s, Q.i) + '</span></div>'
     + '<div id="qBody">' + R[Q.s].ask(Q) + '</div><div id="qAns"></div></div>';
   $('#app').innerHTML = h;
   if (R[Q.s].bind) R[Q.s].bind(Q);
@@ -1555,6 +1778,7 @@ function reveal(r) {
   if (Q.s === 'v' && Q.kind === 'fib') document.querySelectorAll('.ci').forEach(c => { c.disabled = true; });
   if (Q.s === 'g' || Q.s === 'p' || Q.s === 'd') body.querySelectorAll('.next-row, .hint-line, .hint-menu, .diff-legend, #hintBox, #detH, textarea').forEach(e => { if (e.tagName === 'TEXTAREA') { e.readOnly = true; } else e.classList.add('hidden'); });
   else body.querySelectorAll('.next-row').forEach(e => e.classList.add('hidden'));
+  body.querySelectorAll('.pre-note').forEach(e => e.classList.add('hidden'));   /* 「空欄のまま提出すると…」などの提出前の案内は消す（2026-12-10） */
   if (Q.s === 'g') body.innerHTML = '<div class="g-ja">' + esc(Q.it.ja) + '</div>';
   if (Q.s === 'p') body.innerHTML = '<div class="test-ja">' + esc(Q.it.ja) + '</div>' + (Q.it.scene ? '<div class="test-scene">🎬 場面：' + esc(Q.it.scene) + '</div>' : '');
   if (Q.s === 'd') body.innerHTML = '';
@@ -1563,14 +1787,14 @@ function reveal(r) {
     /* 自動で決まる（一致＝①・4択のちがい＝③）。ヒントを見ていたら② */
     const pct = r.match ? (Q.hinted ? PCT[2] : 100) : 0;
     record(pct);
-    h += '<div class="auto ' + (M.okOf(pct) ? 'ok' : 'ng') + '">' + (r.match ? (Q.hinted ? '正解と一致しました（ヒントを見たので ② 惜しい＝×）' : '正解と一致しました（① ○）') : 'ちがいました（③ ×）') + '</div>' + afterHtml(Q);
+    h += '<div class="auto ' + (M.okOf(pct) ? 'ok' : 'ng') + '">' + (r.match ? (Q.hinted ? '正解と一致しました（ヒントを見たので ② 惜しい＝×）' : '正解と一致しました（① ○）') : 'ちがいました（③ ×）') + '</div>' + afterHtml(Q, true);
   } else {
     const q = Q.s === 'd' ? R_d.rateQ(Q) : Q.s === 'g' ? '答えを見る前に、英語を声に出して言えましたか？' : Q.s === 'p' ? '最初に、答えを見る前に言えたのは？' : Q.s === 'n' ? 'この問題で問われている文法を、答えを見る前に自分で再現できましたか？' : '模範解答とは一致しません。答えを見る前の自分の答えは？';
     h += gradeHtml('gradeQ', { site: Q.s === 'd' ? 'd' + detMode() : Q.s, q, hint: Q.hinted, ref: Q.s === 'v' && Q.kind === 'fib' && !r.empty ? 'つづりの小さなちがいは②、同じ意味の別の正しい語なら①にできます。' : '' });
   }
   if (Q.extraHtml) h += Q.extraHtml;   /* Nextstage の選択肢の意味・整理表・解説は採点ボタンのあと */
   ansEl.innerHTML = h;
-  if (autoSpeak() && Q.s !== 'd') { const a = ansAudio(Q.s, Q.it, Q.meta); if (a) play(a); }
+  if (autoSpeak() && Q.s !== 'd') { const a = ansAudio(Q.s, Q.it, Q.meta); if (a) play(a, ansText(Q)); }   /* 英文も渡す＝mp3 が無ければ読み上げ */
   window.scrollTo({ top: ansEl.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' });
 }
 /* 自己採点（①②③）。この瞬間に記録が確定 */
@@ -1601,12 +1825,24 @@ function regrade(pct) {
   const j = $('#qAns .judge'); if (j) { j.className = 'judge ' + (M.okOf(pct) ? 'ok' : 'ng'); j.textContent = gradeLabel(M.gradeOf(pct)); }
   const a = $('#qAns .auto'); if (a) { a.className = 'auto ' + (M.okOf(pct) ? 'ok' : 'ng'); a.textContent = '採点を直しました：' + gradeLabel(M.gradeOf(pct)); }
   document.querySelectorAll('#qAns .rv-g').forEach(b => b.classList.toggle('rv-on', b.classList.contains('rv-g' + M.gradeOf(pct))));
-  toast('採点を直しました（回数は増えません）');
+  Q.regraded = true; const qq = $('#qAns .rv-grade-q'); if (qq) qq.textContent = regradeQ(Q);
+  toast('採点を直しました');
 }
-function afterHtml(Q) {
+/* 答え合わせのあと。auto＝自動で採点が決まった問題（一致・4択）は、①②③のボタンをたたまずに出して、正解でも ②③ に下げられる（2026-12-09） */
+function afterHtml(Q, auto) {
   const run = V.run, last = run.idx + 1 >= run.items.length;
-  return '<div class="next-row"><button class="pri" onclick="nextQ()">' + (last ? '結果を見る →' : '次へ →') + '</button><button onclick="pracAgain()">🔁 もう一度（練習・記録しない）</button></div>'
-    + (run.prac ? '<div class="note">練習なので記録は変わりません。</div>' : (Q.s === 'v' && Q.kind === 'e2j') ? '' : '<details class="fold"><summary>採点を直す（押し間違い・別の正しい答えだったとき）</summary>' + gradeHtml('regrade', { site: Q.s === 'd' ? 'd' + detMode() : Q.s, sel: Q.pct, fix: true, hint: Q.hinted }) + '</details>');
+  const h = '<div class="next-row"><button class="pri" onclick="nextQ()">' + (last ? '結果を見る →' : '次へ →') + '</button><button onclick="pracAgain()">🔁 もう一度（練習・記録しない）</button></div>';
+  if (run.prac) return h + '<div class="note">練習なので記録は変わりません。</div>';
+  const o = { site: Q.s === 'd' ? 'd' + detMode() : Q.s, sel: Q.pct, fix: true, hint: Q.hinted };
+  Q.autoG = !!auto;
+  if (auto) return h + '<div class="regrade-open"><div class="rg-head">採点を直す</div>' + gradeHtml('regrade', Object.assign(o, { q: regradeQ(Q) })) + '</div>';
+  return h + '<details class="fold"><summary>採点を直す（押しまちがい・別の正しい答えだったとき）</summary>' + gradeHtml('regrade', Object.assign(o, { q: regradeQ(Q) })) + '</details>';
+}
+/* 「採点を直す」の案内文。付け直したあとは今の採点に合わせて書き換える（2026-12-10 使い手係） */
+function regradeQ(Q) {
+  if (Q.regraded) return '今の採点：' + gradeLabel(M.gradeOf(Q.pct)) + '。もう一度押せば付け直せます。';
+  if (Q.autoG) return M.okOf(Q.pct) ? '正解でしたが、まぐれ・迷った・時間がかかったなら ② や ③ に下げられます。' : '押しまちがいなど、採点を変えるときはここから。';
+  return '押しまちがい・別の正しい答えだったときは、ここから付け直せます。';
 }
 function nextQ() {
   const run = V.run; if (!run) return;
@@ -1669,7 +1905,7 @@ function renderResult() {
   const ok = res.filter(x => x.ok).length, ng = res.length - ok;
   const by = {}; SITES.forEach(s => { by[s] = { ok: 0, n: 0 }; }); res.forEach(x => { by[x.s].n++; if (x.ok) by[x.s].ok++; });
   const wrong = res.filter(x => !x.ok).map(x => [x.s, x.i, { r: 0 }]);
-  const title = run.kind === 'round' ? roundTitle(run.no) + ' おわり' : run.kind === 'weak' ? '🏆 定着率を上げる おわり' : '🔁 練習 おわり';
+  const title = run.kind === 'round' ? roundTitle(run.no) + ' おわり' : run.kind === 'weak' ? '🏆 定着率を上げる おわり' : run.kind === 'fav' ? '⭐ お気に入り おわり' : '🔁 練習 おわり';
   let h = '<div class="card" style="text-align:center"><div style="font-size:19px;font-weight:700">' + esc(title) + '</div><div class="grid2" style="margin-top:10px"><div class="stat"><b style="color:var(--ok)">' + ok + '</b><span>○</span></div><div class="stat"><b style="color:var(--ng)">' + ng + '</b><span>×（②③）</span></div></div>'
     + (run.prac ? '<div class="muted" style="margin-top:8px">練習なので記録は変わりません</div>' : '<div class="muted" style="margin-top:8px">' + res.length + '問を記録しました' + (run.kind === 'round' && M.nextKind(ST) === 'am' ? '　次の朝は、×の' + ng + '問を全部復習します' : '') + '</div>') + '</div>';
   h += '<div class="card"><ul class="rounds" style="padding:0;margin:0">' + SITES.filter(s => by[s].n).map(s => '<li><span class="chip s-' + s + '">' + SITE_ICON[s] + ' ' + esc(SITE_NAME[s]) + '</span><span class="right"><span class="ok">○' + by[s].ok + '</span>　<span class="ng">×' + (by[s].n - by[s].ok) + '</span></span></li>').join('') + '</ul></div>';
@@ -1702,7 +1938,7 @@ function init() {
   window.addEventListener('storage', e => {
     if (e.key !== KEY || !e.newValue) return;
     try {
-      const v = JSON.parse(e.newValue); if (!v || v.v !== 1) return;
+      const v = JSON.parse(e.newValue); if (!v || v.v !== 2) return;
       const before = JSON.stringify(ST); ST = M.merge(ST, v);
       if (JSON.stringify(ST) !== before) { save(); syncRunToState(); }
     } catch (err) {}
