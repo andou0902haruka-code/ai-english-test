@@ -935,7 +935,7 @@ const pfavBtn=id=>'<button class="pfav'+(isPfav(id)?' on':'')+'" data-pf="'+esc(
 function bindPfav(el){el.querySelectorAll('[data-pf]').forEach(b=>b.onclick=e=>{e.stopPropagation();const id=b.dataset.pf;togglePfav(id);el.querySelectorAll('[data-pf]').forEach(x=>{if(x.dataset.pf!==id)return;const on=isPfav(id);x.classList.toggle('on',on);x.textContent=on?'★ お気に入りの問題':'☆ この問題をお気に入り';});});}
 const pmGet=g=>(S.pm&&S.pm[g])||'all';
 function pmSet(g,m){S.pm=S.pm||{};S.pm[g]=m;save();}
-function pmFilter(ids,mode,solved,favFn){favFn=favFn||isPfav;return mode==='done'?ids.filter(solved):mode==='new'?ids.filter(i=>!solved(i)):mode==='fav'?ids.filter(favFn):ids;}
+function pmFilter(ids,mode,solved,favFn){favFn=favFn||isPfav;return mode==='done'?ids.filter(solved):mode==='new'?ids.filter(i=>!solved(i)&&!(window.MatomeDone && window.MatomeDone.has(i))):mode==='fav'?ids.filter(favFn):ids;}
 const pmPool=(g,ids,solved,favFn)=>pmFilter(ids,pmGet(g),solved,favFn);
 function pmSelHTML(g,ids,solved,favFn){const m=pmGet(g);return '<div class="lvsel pmsel">'+PM.map(([k,n])=>'<button data-pm="'+k+'" class="'+(m===k?'on':'')+'">'+n+' <small>'+pmFilter(ids,k,solved,favFn).length+'</small></button>').join('')+'</div>';}
 const pmCard=(g,ids,solved,favFn)=>'<div class="card"><div style="font-weight:700;margin-bottom:6px">出題する問題</div>'+pmSelHTML(g,ids,solved,favFn)+'</div>';
@@ -1517,7 +1517,7 @@ function tanView(){
 }
 /* ジャンル（いくつでも）と分類のしぼりこみ。pool＝ジャンルごとの問題 */
 function tnPools(){const c=tnCfg(),out={};TNG.forEach(G=>{if(c.goff[G.id])return;out[G.id]=G.items().filter(k=>!c.coff[G.id+':'+G.catOf(k)]);});return out;}
-function tnModeFilter(ids,m){return m==='done'?ids.filter(tnSolved):m==='new'?ids.filter(id=>!tnSolved(id)):m==='fav'?ids.filter(id=>!!S.fav[id]):m==='miss'?ids.filter(id=>{const r=tnGet(id);return !!(r&&r.g>=2);}):ids;}
+function tnModeFilter(ids,m){return m==='done'?ids.filter(tnSolved):m==='new'?ids.filter(id=>!tnSolved(id)&&!(window.MatomeDone && window.MatomeDone.has(id))):m==='fav'?ids.filter(id=>!!S.fav[id]):m==='miss'?ids.filter(id=>{const r=tnGet(id);return !!(r&&r.g>=2);}):ids;}
 /* ジャンルごとに順番に1問ずつ取る（どのジャンルも出るように）→ 最後に混ぜる。n=0 は全部 */
 function tnPick(pools,n){const arrs=Object.keys(pools).map(g=>shuffle(pools[g])).filter(a=>a.length),out=[];let i=0;
   while((!n||out.length<n)&&arrs.some(a=>a.length)){const a=arrs[i%arrs.length];if(a.length)out.push(a.shift());i++;}
@@ -1527,7 +1527,7 @@ function tanTestTop(el){
   const c=tnCfg(),pools=tnPools(),mp={};Object.keys(pools).forEach(g=>{mp[g]=tnModeFilter(pools[g].map(k=>k.id),c.pm);});
   const avail=Object.values(mp).reduce((s,a)=>s+a.length,0);
   const ns=[5,10,20,30].filter(x=>x<avail).concat([0]),en=ns.includes(c.n)?c.n:(c.n>=avail?0:ns.includes(10)?10:0),qn=en||avail;
-  const allN=TNG.reduce((s,G)=>s+G.items().length,0),solved=TNG.reduce((s,G)=>s+G.items().filter(k=>tnSolved(k.id)).length,0),reg=tnRevIds(true).length;
+  const allN=TNG.reduce((s,G)=>s+G.items().length,0),solved=TNG.reduce((s,G)=>s+G.items().filter(k=>tnSolved(k.id)).length,0),mdN=TNG.reduce((s,G)=>s+G.items().filter(k=>!tnSolved(k.id)&&(window.MatomeDone && window.MatomeDone.has(k.id))).length,0),reg=tnRevIds(true).length;
   const offCats=TNG.filter(G=>!c.goff[G.id]).reduce((s,G)=>s+G.cats().filter(([id])=>c.coff[G.id+':'+id]).length,0);
   let h='<div class="card"><div class="muted">写真・点数アップ（表現・ルール・話題別）・困ったら から、<b>1文を作る問題</b>をまとめて出します。答えると記録し、△× だった問題は「📅 短文の復習」に入ります（今日の復習・お気に入りとは別）。</div>';
   h+='<div style="font-weight:700;margin-top:12px">ジャンル <span class="muted" style="font-weight:400;font-size:13px">いくつでも選べます</span></div>';
@@ -1543,7 +1543,7 @@ function tanTestTop(el){
   h+='<div class="xn"><span class="muted" style="font-size:13.5px">問題数</span>'+ns.map(x=>'<button data-n="'+x+'" class="'+(en===x?'on':'')+'">'+(x?x+'問':'全部（'+avail+'）')+'</button>').join('')+'</div>';
   h+=(qn?'<div class="row" style="margin-top:12px"><button class="pri" id="tnGo" style="flex:1;padding:12px">テスト '+qn+'問</button></div>'
     :'<div class="muted" style="margin-top:12px">'+(!Object.keys(pools).length?'ジャンルを1つ以上選んでください。':!Object.values(pools).some(a=>a.length)?'選んだジャンルの分類がぜんぶ外れています。「分類をしぼる」で選び直してください。':c.pm==='fav'?'選んだジャンルに ☆ お気に入りの表現がありません。答えの画面の ☆ で登録できます。':c.pm==='miss'?'△×だった問題はありません。':c.pm==='done'?'まだ解いた問題はありません。':c.pm==='new'?'未解答の問題はもうありません。':'問題がありません。分類のしぼりこみを見直してください。')+'</div>')+'</div>';
-  h+='<div class="card"><div class="stats"><span>解いた <b>'+solved+'</b> / '+allN+'</span><span>復習に登録 <b>'+reg+'</b></span><span>定着 <b>'+tnRevIds(true).filter(tnMastered).length+'</b></span></div>'
+  h+='<div class="card"><div class="stats"><span>解いた <b>'+solved+'</b> / '+allN+'</span>'+(mdN?'<span>📚 まとめ学習で <b>'+mdN+'</b></span>':'')+'<span>復習に登録 <b>'+reg+'</b></span><span>定着 <b>'+tnRevIds(true).filter(tnMastered).length+'</b></span></div>'
     +'<div class="muted" style="font-size:13px;margin-top:6px">書く＝日本語や写真を見て、1文を英語で書く（ルールは、まちがいのある文を直して書く）。言う＝声に出してから答えを見る（表現は色の部分、写真は1文、ルールは直した文）。どちらも答えを見て ◎△× を自分で付けます。<br>元のコーナー（写真の「使える表現」・点数アップ・困ったら）のクイズは今までどおり記録しない練習です。ここで解いた問題は、元のコーナーでも「解いた問題」に入ります。</div></div>';
   el.innerHTML=h;
   el.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{tnTog('goff',b.dataset.g);tanTestTop(el);});
@@ -4412,6 +4412,56 @@ render();
   }
 })(typeof window !== 'undefined' ? window : globalThis);
 /* SNSGATE:JS:END */
+
+/* MATOME:JS:BEGIN */
+/* まとめ学習アプリで解いた問題の印（5サイト共通）。正本は .claude/skills_assets/matome/matome_done.js → inject.py で配る。
+   まとめ学習アプリ（docs_site/matome）で答え合わせした問題は、各サイトの「未解答だけ」から外す。
+   それ以外（復習箱 rv.js・今日の30問・SNSゲートの問数・学習の履歴・やる気・解いた回数）には一切触らない。
+   読むのは Firestore reviewLists/<合言葉>__matome_done の json（{v:[id…], g:[…], n:[…], d:[…], p:[…]}）。
+   合言葉が無い端末では何もしない（空のまま）。読めたら端末に控え（localStorage matome_done_cache_<サイト>）、次に開いたときはまずそれを使う。
+   印が届いて変わったら onChange の関数を呼ぶ（各サイトは数の表示を描き直す）。 */
+(function (G) {
+  if (G.MatomeDone) return;
+  var SITE = 'd';   /* inject.py がサイトの文字（v/g/n/d/p）に置き換える */
+  var KEY = 'matome_done_cache_' + SITE, URL =   /* 5サイトは同じ origin（github.io）で localStorage を共有するので、控えはサイトごと */ 'https://firestore.googleapis.com/v1/projects/ai-english-review/databases/(default)/documents/reviewLists/';
+  var API = 'AIzaSyASWojYpZ3KJBYG9V30Y4BmplUFORYOelw';
+  var set = {}, at = 0, busy = false;
+  function sid() { var v = null; try { v = localStorage.getItem('aien_sync_id'); } catch (e) {} return (v && v !== '__none__') ? v : null; }
+  function load() {
+    set = {}; at = 0;
+    try {
+      var c = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (c && c.sid && c.sid === sid() && c.site === SITE && Array.isArray(c.ids)) { c.ids.forEach(function (i) { set[String(i)] = 1; }); at = c.at || 0; }
+    } catch (e) {}
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify({ sid: sid(), site: SITE, at: at, ids: Object.keys(set) })); } catch (e) {} }
+  function has(id) { return !!set[String(id)]; }
+  function refresh() {
+    var id = sid();
+    if (!id || typeof fetch !== 'function' || busy) return Promise.resolve(false);
+    busy = true;
+    return fetch(URL + encodeURIComponent(id + '__matome_done') + '?key=' + API, { cache: 'no-store' })
+      .then(function (r) { if (r.status === 404) return null; if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) {
+        var json = d && d.fields && d.fields.json && d.fields.json.stringValue, o = json ? JSON.parse(json) : {};
+        var ids = (o && o[SITE]) || [], before = JSON.stringify(Object.keys(set).sort());
+        set = {}; ids.forEach(function (i) { set[String(i)] = 1; }); at = Date.now(); save();
+        busy = false;
+        var changed = before !== JSON.stringify(Object.keys(set).sort());
+        if (changed) subs.forEach(function (f) { try { f(); } catch (e) {} });
+        return changed;
+      }).catch(function () { busy = false; return false; });
+  }
+  var subs = [];
+  load();
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    refresh();
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && Date.now() - at > 60000) refresh(); });
+  }
+  G.MatomeDone = { has: has, refresh: refresh, count: function () { return Object.keys(set).length; }, onChange: function (f) { subs.push(f); }, reload: load, site: SITE };
+})(typeof window !== 'undefined' ? window : this);
+(function () { var f = function () { try { (dsChanged)(); } catch (e) {} }; window.MatomeDone.onChange(f); if (window.MatomeDone.count()) setTimeout(f, 0); })();
+/* MATOME:JS:END */
 </script>
 </body>
 </html>

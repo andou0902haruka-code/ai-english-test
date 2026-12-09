@@ -1,0 +1,2063 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="まとめ学習">
+<meta name="theme-color" content="#f5f6f8">
+<title>まとめ学習（5サイト）</title>
+<!-- 正本: .claude/skills_assets/matome/template.html → build.py が core.js・warm.js・gate.js を流し込んで docs_site/matome/index.html へ出す。
+     5つの学習サイト（英単語ノート・Gimmy英作文・Nextstage問題集・DET短文制作・表現メモ）の問題を、朝100問・夜100問の順番制で出す。
+     設計は _メモ/まとめ学習アプリ/設計メモ.md。問題データは同じ origin の公開ページを実行時に読む（サイトに問題が増えたらそのまま反映）。
+     記録はこのアプリの中だけ（Firestore reviewLists/<合言葉>__matome）。各サイトの復習箱・30問・履歴・やる気・SNSゲートの問数には触らない。
+     解いた印だけ __matome_done に書き、各サイト（matome_done.js）が「未解答だけ」から外す。 -->
+<style>
+:root{
+  --bg:#f5f6f8; --card:#fff; --ink:#1d2430; --sub:#5d6675; --line:#e2e5ea; --soft:#eef1f6;
+  --acc:#2f6fd6; --acc-weak:#e6eef8; --ok:#1f8a5b; --ok-bg:#e9f7ef; --mid:#c98a12; --mid-bg:#fff6e5; --ng:#c4473d; --ng-bg:#fdecec;
+  --v:#2c7a7b; --v-bg:#e6f4f1; --g:#c2410c; --g-bg:#ffedd5; --n:#1e3a8a; --n-bg:#e8edfb; --d:#1f5fa8; --d-bg:#e6eef8; --p:#2b6cb0; --p-bg:#e3effa;
+  --shadow:0 1px 3px rgba(0,0,0,.08);
+}
+@media (prefers-color-scheme:dark){
+  :root{ --bg:#13161b; --card:#1d2128; --ink:#e7eaf0; --sub:#9aa3b2; --line:#2e343e; --soft:#252b37;
+    --acc:#7aa8ff; --acc-weak:#22324a; --ok:#4cc38a; --ok-bg:#163826; --mid:#e0aa3e; --mid-bg:#3a2f14; --ng:#f07a6f; --ng-bg:#3a2222;
+    --v:#5fd3c4; --v-bg:#143331; --g:#fb923c; --g-bg:#3a2418; --n:#a5b8f5; --n-bg:#1e2540; --d:#6aa8f0; --d-bg:#22324a; --p:#7fb2ee; --p-bg:#1e2d40; --shadow:none; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif;font-size:16px;line-height:1.6;-webkit-text-size-adjust:100%}
+.wrap{max-width:720px;margin:0 auto;padding:0 14px 90px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header .in{max-width:720px;margin:0 auto;padding:10px 14px;display:flex;align-items:center;gap:10px}
+header h1{font-size:17px;margin:0;flex:1;cursor:pointer}
+header .st{font-size:12px;color:var(--sub)}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 14px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button.ghost{background:transparent}
+button.big{width:100%;padding:14px;font-size:17px;font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 15px;margin:12px 0;box-shadow:var(--shadow)}
+.card h2{font-size:15px;margin:0 0 8px}
+.muted{color:var(--sub);font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.right{margin-left:auto}
+.hidden{display:none!important}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{text-align:center;padding:10px 6px;border-radius:12px;background:var(--soft)}
+.stat b{display:block;font-size:26px;line-height:1.2}
+.stat span{font-size:12px;color:var(--sub)}
+.bar{height:8px;border-radius:999px;background:var(--soft);overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:999px;transition:width .25s}
+.chip{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 9px;margin-right:4px;background:var(--soft);color:var(--sub)}
+.chip.s-v{background:var(--v-bg);color:var(--v)} .chip.s-g{background:var(--g-bg);color:var(--g)} .chip.s-n{background:var(--n-bg);color:var(--n)} .chip.s-d{background:var(--d-bg);color:var(--d)} .chip.s-p{background:var(--p-bg);color:var(--p)}
+.chip.rev{background:var(--mid-bg);color:var(--mid)} .chip.new{background:var(--acc-weak);color:var(--acc)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:none;border-radius:0;padding:7px 12px;font-size:13.5px;background:var(--card)}
+.seg button.on{background:var(--acc);color:#fff;font-weight:700}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 6px;font-size:13px;color:var(--sub);font-weight:600}
+.topbar button{padding:5px 11px;font-size:13px}
+.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;z-index:60;box-shadow:0 4px 16px rgba(0,0,0,.25);max-width:92vw}
+.rounds li{display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px;list-style:none}
+.rounds li:last-child{border-bottom:none}
+.rounds .ok{color:var(--ok);font-weight:700} .rounds .ng{color:var(--ng);font-weight:700}
+.q-site{display:flex;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.ja-q{font-size:1.2rem;font-weight:700;line-height:1.55;margin:6px 0 12px}
+.spk{border:none;background:transparent;padding:0 6px;font-size:18px}
+.auto{font-size:13.5px;font-weight:700;margin:10px 0 4px} .auto.ok{color:var(--ok)} .auto.ng{color:var(--ng)}
+.judge{text-align:center;font-size:1.05rem;font-weight:700;margin:12px 0 6px} .judge.ok{color:var(--ok)} .judge.ng{color:var(--ng)}
+textarea.ta{width:100%;min-height:84px;font:inherit;font-size:16px;line-height:1.6;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+.next-row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.next-row .pri{flex:1;padding:13px}
+details.fold{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:14px}
+details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
+.note{font-size:12.5px;color:var(--sub);background:var(--soft);border-radius:8px;padding:7px 10px;margin-top:8px}
+/* ---- 英単語ノートの見た目 ---- */
+.q-prompt{font-size:1.35rem;font-weight:700;text-align:center;padding:10px 0 4px;line-height:1.5}
+.q-sub{font-size:.85rem;color:var(--sub);text-align:center;line-height:1.6}
+.q-sent{font-size:1rem;line-height:2.1;padding:6px 2px}
+.q-sent .cw{white-space:nowrap;font-weight:700;color:var(--v)}
+.q-sent .ci{font:inherit;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;padding:0 2px;margin:0 0 0 1px;border:none;border-bottom:2px solid var(--v);border-radius:4px 4px 0 0;background:rgba(44,122,123,.12);color:inherit;letter-spacing:1px}
+.q-sent .ci:focus{outline:2px solid var(--v);outline-offset:1px}
+.choices{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.choice{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:.95rem;text-align:left;line-height:1.55;width:100%}
+.choice.correct{background:var(--ok-bg);border-color:var(--ok);color:var(--ok);font-weight:600}
+.choice.wrong{background:var(--ng-bg);border-color:var(--ng);color:var(--ng)}
+.ans-line{font-size:1.15rem;font-weight:700;text-align:center;color:var(--v)}
+.diff-box{text-align:center;font-size:1.02rem;margin:8px 0;line-height:1.7;word-break:break-word}
+.diff-box .ok{color:var(--ok)} .diff-box .ng{color:var(--ng);text-decoration:line-through} .diff-box .miss{color:var(--ng);background:var(--ng-bg);border-radius:4px;padding:0 3px}
+.ex-box{background:var(--soft);border-radius:10px;padding:9px 12px;font-size:.95rem;line-height:1.6}
+.ex-box b{color:var(--v)} .ex-box .ex-ja{color:var(--sub);font-size:.85rem;margin-top:2px}
+.btn-mini{font-size:.78rem;padding:4px 10px;border-radius:8px}
+/* ---- Gimmy の見た目 ---- */
+.g-ja{font-size:24px;font-weight:700;line-height:1.5;margin:8px 0 14px}
+.g-en{font-size:22px;font-weight:600;color:var(--g);line-height:1.45;margin:6px 0}
+.pill{display:inline-block;font-size:11.5px;padding:3px 9px;border-radius:99px;background:var(--g-bg);color:var(--g);font-weight:600}
+.g-meta{font-size:14px;color:var(--sub);margin-top:8px;line-height:1.65}
+.apply{margin:8px 0 0;padding:0} .apply li{margin-bottom:9px;list-style:none} .apply .aj{color:var(--sub);font-size:13px} .apply .ae{font-weight:500}
+/* ---- Nextstage の見た目 ---- */
+.qno{font-weight:800;font-size:18px;color:var(--n);border:2px solid var(--n);border-radius:6px;padding:0 8px;line-height:1.5;margin-right:6px}
+.q-ja{font-size:17px;font-weight:600;margin:12px 0 8px;line-height:1.65}
+.q-ja .jn{display:block;font-size:14px;font-weight:500;color:var(--sub);margin-bottom:6px}
+.q-ja .jahint{font-size:13px;font-weight:500;padding:7px 14px;color:var(--sub)}
+.q-ja .jaref{display:block;font-size:12px;font-weight:400;color:var(--sub);margin-top:4px}
+.q-stem{font-size:18px;line-height:2.2;font-family:Georgia,"Times New Roman",serif}
+.q-stem input{font:inherit;font-size:16px;width:7.2em;padding:2px 8px;margin:0 3px;border:none;border-bottom:2px solid var(--n);background:var(--n-bg);color:var(--ink);border-radius:4px 4px 0 0;text-align:center}
+.q-stem input.wide{width:11em} @media(max-width:520px){.q-stem input.wide{width:100%;max-width:15em}}
+.q-stem input.ok{border-color:var(--ok);background:var(--ok-bg)} .q-stem input.ng{border-color:var(--ng);background:var(--ng-bg)}
+.jp{border-bottom:2.5px solid var(--g);padding-bottom:1px;color:var(--g)}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 4px} .chips button{padding:7px 13px;font-family:Georgia,"Times New Roman",serif;font-size:16px;border-radius:9px} .chips button.used{visibility:hidden}
+.built{min-height:48px;border:1.5px dashed var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-family:Georgia,"Times New Roman",serif}
+.built button{padding:5px 11px;font-size:16px;font-family:inherit;background:var(--n-bg);border-color:var(--n);color:var(--ink)} .built .ph{color:var(--sub);font-size:13px;font-family:inherit}
+.opts{display:grid;gap:8px;margin-top:10px} .opts button{text-align:left;font-family:Georgia,"Times New Roman",serif;font-size:16px}
+.opts button.sel{border-color:var(--n);background:var(--n-bg);font-weight:600} .opts button.right{border-color:var(--ok);color:var(--ok);font-weight:700}
+.ans{border-left:4px solid var(--ok);background:var(--ok-bg);border-radius:0 10px 10px 0;padding:10px 14px;margin:14px 0 6px}
+.ans .lab{font-size:12px;color:var(--sub)} .ans .en{font-size:18px;font-family:Georgia,"Times New Roman",serif;line-height:1.6} .ans .en b{color:var(--ok)}
+.yours{font-size:13px;color:var(--sub);margin-top:4px}
+.expl{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px;background:var(--bg);font-size:14.5px} .expl .eh{font-weight:700;color:var(--g);margin-bottom:4px} .expl p{margin:6px 0}
+.etag{display:inline-block;font-size:10.5px;font-weight:700;color:#fff;background:var(--g);border-radius:4px;padding:0 6px;margin-left:4px;vertical-align:2px}
+.seiri{border:2px solid var(--g);border-radius:12px;padding:10px 14px;margin-top:12px} .seiri .sn{font-weight:700;color:var(--g);font-size:14px} .seiri div{font-size:14px}
+.alts{margin-top:10px;border:1px dashed var(--line);border-radius:12px;padding:8px 12px 6px;font-size:14px} .alts .lab{font-size:12px;color:var(--sub);margin-bottom:2px}
+.alt{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line)} .alt:first-of-type{border-top:none}
+.alt .an{color:var(--sub);font-size:12.5px} .alt .ae{font-weight:600;font-family:Georgia,"Times New Roman",serif;font-size:15.5px} .alt.ok .ae{color:var(--ok)} .alt .am{color:var(--ink);font-size:13.5px}
+/* ---- DET の見た目 ---- */
+.bl{color:var(--ng);font-weight:700}
+.big{font-size:19px}
+.ken{font-weight:700;font-size:15.5px;line-height:1.5} .kja{font-size:13.5px;color:var(--sub)}
+.role{display:inline-block;font-size:12px;font-weight:700;color:var(--d);background:var(--d-bg);border-radius:6px;padding:1px 7px;margin-right:6px;white-space:nowrap}
+.supc{display:inline-block;font-size:11.5px;font-weight:700;line-height:1.5;border-radius:6px;padding:0 7px;margin:0 6px 2px 0;background:#fff1cc;color:#8a5a00;white-space:nowrap} @media (prefers-color-scheme:dark){.supc{background:#3a2f14;color:#ffd27a}}
+.key{background:linear-gradient(transparent 55%,#ffe08a 55%);font-weight:700;border-radius:2px} @media (prefers-color-scheme:dark){.key{background:linear-gradient(transparent 55%,rgba(240,185,74,.38) 55%)}}
+.supk{background:linear-gradient(transparent 55%,rgba(31,95,168,.30) 55%);border-radius:2px}
+.topk{background:linear-gradient(transparent 55%,rgba(140,70,200,.34) 55%);border-radius:2px}
+.rsnk{background:linear-gradient(transparent 55%,rgba(230,120,0,.28) 55%);border-radius:2px}
+.hw{display:inline-block;min-width:1.4em;border-radius:5px;background:var(--soft);color:var(--sub);line-height:1.35;padding:0 2px}
+.photo{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:12px;background:var(--soft);display:block}
+.rng{font-size:14.5px;color:var(--ng);line-height:1.6;margin-top:4px} .rok{font-size:15.5px;line-height:1.7;margin-top:2px}
+.why{font-size:12.5px;color:var(--sub);margin-top:3px}
+.cbad{color:var(--ng);text-decoration:line-through;font-weight:600} .cmiss{color:var(--ok);text-decoration:underline;font-weight:700}
+/* ---- 表現メモの見た目 ---- */
+.test-ja{font-size:1.15rem;font-weight:700;line-height:1.5;margin-bottom:12px}
+.test-scene{font-size:.78rem;color:var(--sub);margin:-2px 0 8px}
+.hint-line{font-size:.86rem;color:var(--sub);margin-bottom:6px}
+.hint-menu{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.hint-menu button{flex:1 1 calc(33% - 6px);min-height:40px;padding:8px 6px;border-radius:9px;font-size:.78rem;font-weight:600;background:var(--mid-bg);color:var(--mid);border:1px solid #f6c89f}
+.hint-menu button.used{opacity:.7}
+.hint-item{margin-top:8px;font-size:.86rem;line-height:1.55} .hint-item b{color:var(--mid);font-size:.74rem;display:block}
+.hint-text{font-family:ui-monospace,Menlo,monospace;font-size:.95rem;color:var(--mid);letter-spacing:1px;margin-top:4px;word-break:break-word}
+.ans-block{background:var(--soft);border-radius:10px;padding:10px 12px;margin-top:8px}
+.ans-label{font-size:.72rem;color:var(--sub);font-weight:700;margin-bottom:3px}
+.ans-en{font-size:1rem;color:var(--p);font-weight:600;line-height:1.5}
+.mini-exp{font-size:.84rem;color:var(--sub);margin-top:8px;line-height:1.55}
+.check-pts{margin-top:8px;padding:8px 10px;border-radius:9px;background:var(--mid-bg);font-size:.8rem;line-height:1.6} .check-pts b{color:var(--mid)}
+.diff-legend{font-size:.72rem;color:var(--sub);margin-top:5px}
+/* ---- 採点ボタン（rv.css と同じ形） ---- */
+.rv-grade{margin-top:12px;--rv-g1:var(--ok);--rv-g2:var(--mid);--rv-g3:var(--ng)}
+.rv-grade-q{font-size:.85rem;color:var(--sub);margin-bottom:6px}
+.rv-grade-ref{font-size:.76rem;color:var(--sub);margin:4px 0 6px}
+.rv-g{display:block;width:100%;text-align:left;margin:6px 0;padding:10px 12px;border-radius:10px;cursor:pointer;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+.rv-g b{display:block;font-size:.95rem} .rv-g small{display:block;font-size:.74rem;color:var(--sub);font-weight:400}
+.rv-g1{border-color:color-mix(in srgb,var(--ok) 45%,var(--line))} .rv-g2{border-color:color-mix(in srgb,var(--mid) 45%,var(--line))} .rv-g3{border-color:color-mix(in srgb,var(--ng) 45%,var(--line))}
+.rv-g1 b{color:var(--ok)} .rv-g2 b{color:var(--mid)} .rv-g3 b{color:var(--ng)}
+.rv-g.rv-on{background:var(--soft);box-shadow:inset 0 0 0 2px var(--acc)}
+.rv-g[disabled]{opacity:.4;cursor:not-allowed}
+.rv-note{font-size:.78rem;color:var(--sub);background:var(--soft);border-radius:8px;padding:7px 10px;margin-top:8px}
+</style>
+</head>
+<body>
+<header><div class="in"><h1 onclick="go('home')">📚 まとめ学習</h1><span class="st" id="hdSt"></span></div></header>
+<div class="wrap" id="app"></div>
+<script>
+/* CORE:JS:BEGIN */
+/* ============================================================
+   まとめ学習アプリ — 純粋ロジック（画面・保存・通信を持たない）
+   正本: .claude/skills_assets/matome/core.js
+   ・朝の回の配分（planMorning）・新規の割り振り（splitNew）・サイト別の選び方（pick*）
+   ・回の組み立て（buildRound）・正答率と定着（statsFrom / pctAdj / isMastered）
+   ・合流（merge）・古い回答の畳み込み（compact）
+   node（test_core.js）とブラウザ（template.html に流し込む）の両方で動く。
+   ============================================================ */
+(function (G) {
+  var M = {};
+  var ms = function (x) { return +x || 0; };   /* ミリ秒は 32bit を超えるので | 0 は使わない */
+
+  /* ---------- 乱数（種から同じ並びを作る。両端末で同じ選択肢にするため） ---------- */
+  function xmur3(str) {
+    var h = 1779033703 ^ str.length;
+    for (var i = 0; i < str.length; i++) {
+      h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+      h = (h << 13) | (h >>> 19);
+    }
+    return function () {
+      h = Math.imul(h ^ (h >>> 16), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      return (h ^= h >>> 16) >>> 0;
+    };
+  }
+  M.rng = function (seed) {
+    var s = xmur3(String(seed == null ? Math.random() : seed));
+    var a = s();
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  M.shuffle = function (arr, rng) {
+    var x = arr.slice();
+    for (var i = x.length - 1; i > 0; i--) {
+      var j = Math.floor(rng() * (i + 1)); var t = x[i]; x[i] = x[j]; x[j] = t;
+    }
+    return x;
+  };
+
+  /* ---------- サイト（ジャンル順） ---------- */
+  M.SITES = ['v', 'g', 'n', 'd', 'p'];
+  M.SITE_NAME = { v: '英単語ノート', g: 'Gimmy英作文', n: 'Nextstage問題集', d: 'DET 短文制作', p: '表現メモ' };
+  M.siteIdx = function (s) { return M.SITES.indexOf(s); };
+  M.key = function (s, i) { return s + ':' + i; };
+
+  /* ---------- 採点 ---------- */
+  M.PCT = { 1: 100, 2: 60, 3: 0 };
+  M.gradeOf = function (p) { p = Number(p); return p >= 80 ? 1 : (p >= 40 ? 2 : 3); };
+  M.okOf = function (p) { return Number(p) >= 80 ? 1 : 0; };   /* ○＝①だけ。②惜しい以下は× */
+
+  /* ---------- 正答率・定着 ---------- */
+  M.pctOf = function (ok, n) { return n > 0 ? Math.round(ok / n * 100) : null; };
+  M.pctAdj = function (ok, n) { var p = M.pctOf(ok, n); return p == null ? null : (p >= 90 ? 100 : p); };   /* 90%以上は100%扱い */
+  M.isMastered = function (ok, n) { var p = M.pctAdj(ok, n); return p != null && p > 80; };   /* 定着＝80%超 */
+
+  /* 記録（state）から 問題ごとの {ok, n} を作る。tally（畳んだ分）＋ 基準より新しい ans */
+  M.statsFrom = function (st) {
+    var out = {}, tally = (st && st.tally) || {}, ans = (st && st.ans) || {};
+    Object.keys(tally).forEach(function (k) { var t = tally[k]; out[k] = { ok: t[0] | 0, n: t[1] | 0 }; });
+    Object.keys(ans).forEach(function (eid) {
+      var a = ans[eid]; if (!a || !a.s) return;
+      var k = M.key(a.s, a.i), base = tally[k] ? ms(tally[k][2]) : 0;
+      if (ms(a.t) <= base) return;
+      var o = out[k] || (out[k] = { ok: 0, n: 0 });
+      o.n++; if (a.ok) o.ok++;
+    });
+    return out;
+  };
+
+  /* ---------- 朝の回の配分 ---------- */
+  /* W＝直前の夜の×の数。W≥80 → 復習W・新規100−W。W<80 → R=100−(W+20)、復習=W+floor(R/2)、新規=20+floor(R/2)+(Rが奇数なら1) */
+  M.planMorning = function (W) {
+    W = Math.max(0, Math.min(100, W | 0));
+    if (W >= 80) return { rev: W, fromOk: 0, nw: 100 - W };
+    var R = 100 - (W + 20), half = Math.floor(R / 2);
+    return { rev: W + half, fromOk: half, nw: 20 + half + (R % 2 ? 1 : 0) };
+  };
+
+  /* ---------- 新規の割り振り ---------- */
+  /* N を5で割り、余りはジャンル順に1問ずつ。足りないサイトの分はジャンル順に1問ずつ他サイトへ回す */
+  M.splitNew = function (N, avail) {
+    var q = {}, base = Math.floor(N / 5), rem = N % 5;
+    M.SITES.forEach(function (s, i) { q[s] = base + (i < rem ? 1 : 0); });
+    for (var guard = 0; guard < 1000; guard++) {
+      var over = 0;
+      M.SITES.forEach(function (s) { var a = (avail && avail[s]) | 0; if (q[s] > a) { over += q[s] - a; q[s] = a; } });
+      if (!over) break;
+      var moved = true;
+      while (over > 0 && moved) {
+        moved = false;
+        for (var i = 0; i < M.SITES.length && over > 0; i++) {
+          var s = M.SITES[i];
+          if (((avail && avail[s]) | 0) > q[s]) { q[s]++; over--; moved = true; }
+        }
+      }
+      if (over > 0) break;   /* 全サイト尽きた＝回は短くなる */
+    }
+    return q;
+  };
+
+  /* ---------- サイト別の新規の選び方 ----------
+     どれも「未解答・未削除」に絞った候補を受け取り、k 件を並び順つきで返す */
+  function byWeekDesc(items) {
+    var g = {};
+    items.forEach(function (x) { (g[x.wk || ''] = g[x.wk || ''] || []).push(x); });
+    return Object.keys(g).sort().reverse().map(function (wk) { return g[wk]; });
+  }
+  /* 英単語: 登録週の新しい週から。週の中はランダム */
+  M.pickVocab = function (items, k, rng) {
+    var out = [];
+    byWeekDesc(items).forEach(function (grp) { if (out.length < k) out = out.concat(M.shuffle(grp, rng)); });
+    return out.slice(0, k);
+  };
+  /* Gimmy: ランダム */
+  M.pickGimmy = function (items, k, rng) { return M.shuffle(items, rng).slice(0, k); };
+  /* Nextstage: 章を決めて番号順。章は（渡されたものに未解答が残っていればそれ・無ければ）未解答が残る章からランダム。足りなければ別の章へ */
+  function nsOrder(a, b) {
+    var na = a.no | 0, nb = b.no | 0;
+    if (na !== nb) return na - nb;
+    var sa = String(a.sub || ''), sb = String(b.sub || '');
+    return sa < sb ? -1 : sa > sb ? 1 : 0;
+  }
+  M.pickNextstage = function (items, k, rng, ch) {
+    var g = {};
+    items.forEach(function (x) { (g[x.ch || ''] = g[x.ch || ''] || []).push(x); });
+    var chapters = Object.keys(g), out = [], first = null;
+    if (!chapters.length || k <= 0) return { items: out, ch: ch || null };
+    var cur = (ch && g[ch]) ? ch : null;
+    while (out.length < k && chapters.length) {
+      if (!cur) cur = chapters[Math.floor(rng() * chapters.length)];
+      if (first == null) first = cur;
+      var rows = g[cur].slice().sort(nsOrder);
+      out = out.concat(rows.slice(0, k - out.length));
+      chapters.splice(chapters.indexOf(cur), 1);
+      cur = null;
+    }
+    return { items: out, ch: first };
+  };
+  /* DET: 1問ずつジャンルをランダム。話題別（top）は同じ話題を3問続ける。残り枠が3問未満なら話題別は引かない（他に無ければ引く） */
+  M.pickDet = function (items, k, rng) {
+    var byG = {};
+    items.forEach(function (x) { (byG[x.g] = byG[x.g] || []).push(x); });
+    var out = [];
+    while (out.length < k) {
+      var left = k - out.length;
+      var genres = Object.keys(byG).filter(function (g) { return byG[g].length; });
+      if (!genres.length) break;
+      var pool = genres;
+      if (left < 3 && genres.length > 1) pool = genres.filter(function (g) { return g !== 'top'; });
+      var g = pool[Math.floor(rng() * pool.length)];
+      if (g === 'top') {
+        var byT = {};
+        byG.top.forEach(function (x) { (byT[x.tp || ''] = byT[x.tp || ''] || []).push(x); });
+        var topics = Object.keys(byT), tp = topics[Math.floor(rng() * topics.length)];
+        var take = M.shuffle(byT[tp], rng).slice(0, Math.min(3, left));
+        take.forEach(function (x) { out.push(x); byG.top.splice(byG.top.indexOf(x), 1); });
+      } else {
+        var j = Math.floor(rng() * byG[g].length);
+        out.push(byG[g][j]); byG[g].splice(j, 1);
+      }
+    }
+    return out;
+  };
+  /* 表現メモ: 登録週の新しい週から。週の中は Bizmate（biz）を先に、そのあと他のジャンルをランダム */
+  M.pickPhrase = function (items, k, rng) {
+    var out = [];
+    byWeekDesc(items).forEach(function (grp) {
+      if (out.length >= k) return;
+      var biz = grp.filter(function (x) { return x.biz; }), rest = grp.filter(function (x) { return !x.biz; });
+      out = out.concat(M.shuffle(biz, rng), M.shuffle(rest, rng));
+    });
+    return out.slice(0, k);
+  };
+
+  /* 英単語の4択: 答えの語義を1つ選び、他の語から日本語が重ならない3つを選ぶ。 → { si, o:[[id, si], ...] } */
+  function normJa(s) { return String(s || '').replace(/[\s　、。，．()（）]/g, '').toLowerCase(); }
+  M.vocabChoices = function (w, pool, rng) {
+    var senses = (w.senses || []).filter(function (s) { return s && s.ja; });
+    var si = senses.length ? (w.senses || []).indexOf(senses[Math.floor(rng() * senses.length)]) : 0;
+    var ansJa = normJa(((w.senses || [])[si] || {}).ja);
+    var used = {}; used[ansJa] = 1;
+    var o = [], cand = M.shuffle(pool.filter(function (x) { return x && String(x.id) !== String(w.id); }), rng);
+    for (var i = 0; i < cand.length && o.length < 3; i++) {
+      var x = cand[i], ss = x.senses || [];
+      if (!ss.length) continue;
+      var js = Math.floor(rng() * ss.length), ja = normJa((ss[js] && ss[js].ja) || x.word);
+      if (!ja || used[ja]) continue;
+      used[ja] = 1; o.push([x.id, js]);
+    }
+    return { si: si, o: o };
+  };
+
+  /* ---------- 回の組み立て ----------
+     opt = {
+       no, kind:'am'|'pm',
+       prevNight: [{s,i,ok,pct}] | null,     朝（2回目以降）: 直前の夜の回の全問（ok＝○か・pct＝いまの正答率）
+       review: [{s,i,pct}],                  夜: このアプリで解いた全問題（サイトに今もあるもの）
+       cands: { v:[{i,wk,cz}], g:[{i}], n:[{i,ch,no,sub}], d:[{i,g,tp}], p:[{i,wk,biz}] },  新規の候補（未解答・未削除）
+       nsCh: 前の朝の章（夜の回のとき）,
+       rng, vocabPool: WORDS（4択の選択肢用）, wordOf(id)
+     }
+     → { k, items:[[s,i,meta]...], rev, nsCh, plan:{rev, nw, got, short} } */
+  function sortByPct(list, rng) {
+    return list.map(function (x) { return { x: x, r: rng() }; })
+      .sort(function (a, b) { var pa = a.x.pct == null ? 101 : a.x.pct, pb = b.x.pct == null ? 101 : b.x.pct; return pa - pb || a.r - b.r; })
+      .map(function (y) { return y.x; });
+  }
+  M.buildRound = function (opt) {
+    var rng = opt.rng || M.rng(opt.seed), cands = opt.cands || {}, kind = opt.kind;
+    var review = [], nw = 100, plan;
+    if (kind === 'am' && opt.prevNight && opt.prevNight.length) {
+      var wrong = opt.prevNight.filter(function (x) { return !x.ok; });
+      var oks = sortByPct(opt.prevNight.filter(function (x) { return x.ok; }), rng);
+      plan = M.planMorning(wrong.length);
+      review = wrong.concat(oks.slice(0, plan.fromOk));
+      nw = 100 - review.length;
+    } else if (kind === 'pm') {
+      review = sortByPct(opt.review || [], rng).slice(0, 25);
+      nw = 100 - review.length;
+      plan = { rev: 25, fromOk: 0, nw: 75 };
+    } else {
+      plan = { rev: 0, fromOk: 0, nw: 100 };
+    }
+    /* 復習はジャンル順にまとめる（同じサイトの中は選んだ順＝×→正答率の低い順） */
+    review = review.map(function (x, i) { return { x: x, i: i }; })
+      .sort(function (a, b) { return M.siteIdx(a.x.s) - M.siteIdx(b.x.s) || a.i - b.i; })
+      .map(function (y) { return y.x; });
+
+    var avail = {};
+    M.SITES.forEach(function (s) { avail[s] = (cands[s] || []).length; });
+    var q = M.splitNew(nw, avail), picked = {}, nsCh = null;
+    picked.v = M.pickVocab(cands.v || [], q.v, rng);
+    picked.g = M.pickGimmy(cands.g || [], q.g, rng);
+    var ns = M.pickNextstage(cands.n || [], q.n, rng, kind === 'pm' ? opt.nsCh : null);
+    picked.n = ns.items; nsCh = ns.ch || (kind === 'pm' ? opt.nsCh : null) || null;
+    picked.d = M.pickDet(cands.d || [], q.d, rng);
+    picked.p = M.pickPhrase(cands.p || [], q.p, rng);
+
+    var items = [];
+    review.forEach(function (x) { items.push([x.s, String(x.i), { r: 1 }]); });
+    var got = 0;
+    M.SITES.forEach(function (s) { picked[s].forEach(function (x) { items.push([s, String(x.i), {}]); got++; }); });
+
+    /* 英単語の形式: 単語の問題の中での並びで3の倍数目＝穴埋め（作れない語は4択）。4択の選択肢は種から決めて保存 */
+    var vn = 0, czOf = {};
+    (cands.v || []).forEach(function (x) { czOf[String(x.i)] = !!x.cz; });
+    items.forEach(function (it, idx) {
+      if (it[0] !== 'v') return;
+      vn++;
+      var id = it[1], cz = opt.canCloze ? !!opt.canCloze(id) : !!czOf[id];
+      if (vn % 3 === 0 && cz) { it[2].f = 'fib'; return; }
+      it[2].f = 'e2j';
+      var w = opt.wordOf ? opt.wordOf(id) : null;
+      if (w && opt.vocabPool) {
+        var c = M.vocabChoices(w, opt.vocabPool, M.rng((opt.seed || '') + '|' + opt.no + '|' + idx));
+        it[2].si = c.si; it[2].o = c.o;
+      }
+    });
+    items.forEach(function (it) { if (!Object.keys(it[2]).length) it.pop(); });
+    return { k: kind, items: items, rev: review.length, nsCh: nsCh, plan: { rev: review.length, nw: nw, got: got, short: got < nw } };
+  };
+
+  /* ---------- 回の状態 ---------- */
+  M.roundNos = function (st) { return Object.keys((st && st.rounds) || {}).map(Number).filter(function (n) { return n > 0; }).sort(function (a, b) { return a - b; }); };
+  M.currentNo = function (st) { var ns = M.roundNos(st); return ns.length ? ns[ns.length - 1] : 0; };
+  M.nextKind = function (st) { var no = M.currentNo(st); if (!no) return 'am'; return st.rounds[String(no)].k === 'am' ? 'pm' : 'am'; };
+  /* 回の各問の回答（r が回番号・s/i が一致）を items の順に。無ければ null */
+  M.roundAnswers = function (st, no) {
+    var r = st.rounds[String(no)], idx = {};
+    if (!r) return [];
+    Object.keys(st.ans || {}).forEach(function (eid) {
+      var a = st.ans[eid]; if (a && a.r === no) idx[M.key(a.s, a.i)] = a;
+    });
+    return r.items.map(function (it) { return idx[M.key(it[0], it[1])] || null; });
+  };
+  /* 残りの問題数。exists(s,i) を渡すと、サイトのデータから消えた問題は数えない（設計メモ §10-15） */
+  M.roundLeft = function (st, no, exists) {
+    var r = st.rounds[String(no)]; if (!r || !r.items) return 0;
+    var ans = M.roundAnswers(st, no);
+    return r.items.filter(function (it, i) { return !ans[i] && (!exists || exists(it[0], it[1])); }).length;
+  };
+  /* 終わった回か。done の印（解き終えた時刻）があれば、古い回答が tally に畳まれていても終わったまま */
+  M.roundDone = function (st, no, exists) {
+    var r = st.rounds[String(no)]; if (!r) return false;
+    if (ms(r.done) > 0) return true;
+    if (!r.items) return !!r.sum;
+    return r.items.length > 0 && M.roundLeft(st, no, exists) === 0;
+  };
+  /* 直前の夜の回の結果（朝の回の組み立てに使う）。W の計算に使う。stats は現在の正答率 */
+  M.prevNightResults = function (st, no, stats) {
+    var r = st.rounds[String(no)];
+    if (!r || r.kind === 'am' || r.k === 'am') return null;
+    var ans = M.roundAnswers(st, no);
+    return r.items.map(function (it, i) {
+      var k = M.key(it[0], it[1]), s = stats && stats[k];
+      return { s: it[0], i: it[1], ok: !!(ans[i] && ans[i].ok), pct: s ? M.pctAdj(s.ok, s.n) : null };
+    });
+  };
+
+  /* ---------- 定着率を上げるコーナー ---------- */
+  /* 正答率80%以下（定着していない）の解いた問題を、低い順（同じならランダム）に n 件 */
+  M.pickWeak = function (stats, n, rng, exists) {
+    var list = Object.keys(stats).filter(function (k) {
+      var s = stats[k]; return s.n > 0 && !M.isMastered(s.ok, s.n) && (!exists || exists(k));
+    }).map(function (k) { var s = stats[k]; return { k: k, pct: M.pctAdj(s.ok, s.n) }; });
+    list = sortByPct(list, rng);
+    return (n ? list.slice(0, n) : list).map(function (x) { return x.k; });
+  };
+  M.masteryCounts = function (stats, exists) {
+    var m = 0, w = 0;
+    Object.keys(stats).forEach(function (k) {
+      var s = stats[k]; if (!(s.n > 0) || (exists && !exists(k))) return;
+      if (M.isMastered(s.ok, s.n)) m++; else w++;
+    });
+    return { mastered: m, weak: w };
+  };
+
+  /* ---------- 記録の形・合流・畳み込み ---------- */
+  M.empty = function () { return { v: 1, rounds: {}, ans: {}, tally: {}, cfg: { t: 0 } }; };
+  M.newEid = function (now) { return (now || Date.now()).toString(36) + Math.random().toString(36).slice(2, 6); };
+  /* 回答を1件入れる（付け直しは同じ eid を書き換える） */
+  M.putAnswer = function (st, eid, a) {
+    var old = st.ans[eid];
+    st.ans[eid] = { r: a.r | 0, s: a.s, i: String(a.i), p: a.p | 0, ok: M.okOf(a.p), t: old ? old.t : (a.t || Date.now()), u: a.u || a.t || Date.now() };
+    return st.ans[eid];
+  };
+  /* 合流: ans は eid ごと（u 新しい方）／rounds は同じ番号なら t が早い方（負けた回の ans は r=0）／tally は基準新しい方／cfg は t 新しい方 */
+  M.merge = function (a, b) {
+    a = a || M.empty(); b = b || M.empty();
+    var out = M.empty();
+    /* rounds */
+    var nos = {};
+    Object.keys(a.rounds || {}).concat(Object.keys(b.rounds || {})).forEach(function (n) { nos[n] = 1; });
+    var loserItems = {};   /* 番号 → 負けた回だけにある問題の key */
+    Object.keys(nos).forEach(function (n) {
+      var ra = (a.rounds || {})[n], rb = (b.rounds || {})[n];
+      if (ra && rb) {
+        var ia = !!(ra.items && !ra.sum), ib = !!(rb.items && !rb.sum);
+        if (ia && ib) {
+          var same = JSON.stringify(ra.items) === JSON.stringify(rb.items);
+          var win = ms(ra.t) <= ms(rb.t) ? ra : rb, lose = win === ra ? rb : ra;
+          out.rounds[n] = Object.assign({}, win, { done: Math.max(ms(win.done), same ? ms(lose.done) : 0) });
+          if (!same) {
+            var inWin = {}; win.items.forEach(function (it) { inWin[M.key(it[0], it[1])] = 1; });
+            loserItems[n] = function (k) { return !inWin[k]; };
+          }
+        } else if (ia || ib) {
+          /* 片方が畳んで要約だけ＝同じ回。中身の残っている方を使い、done は両方の新しい方 */
+          var full = ia ? ra : rb, other = ia ? rb : ra;
+          out.rounds[n] = Object.assign({}, full, { done: Math.max(ms(full.done), ms(other.done)) });
+        } else out.rounds[n] = Object.assign({}, ra, { done: Math.max(ms(ra.done), ms(rb.done)) });
+      } else out.rounds[n] = ra || rb;
+    });
+    /* tally（基準ms が新しい方。同じなら回数の多い方） */
+    var keys = {};
+    Object.keys(a.tally || {}).concat(Object.keys(b.tally || {})).forEach(function (k) { keys[k] = 1; });
+    Object.keys(keys).forEach(function (k) {
+      var ta = (a.tally || {})[k], tb = (b.tally || {})[k];
+      if (ta && tb) out.tally[k] = (ms(ta[2]) !== ms(tb[2])) ? (ms(ta[2]) > ms(tb[2]) ? ta : tb) : ((ta[1] | 0) >= (tb[1] | 0) ? ta : tb);
+      else out.tally[k] = ta || tb;
+    });
+    /* ans */
+    var eids = {};
+    Object.keys(a.ans || {}).concat(Object.keys(b.ans || {})).forEach(function (e) { eids[e] = 1; });
+    Object.keys(eids).forEach(function (e) {
+      var xa = (a.ans || {})[e], xb = (b.ans || {})[e], x;
+      if (xa && xb) x = (ms(xb.u || xb.t) > ms(xa.u || xa.t)) ? xb : xa; else x = xa || xb;
+      x = Object.assign({}, x);
+      var k = M.key(x.s, x.i), base = out.tally[k] ? ms(out.tally[k][2]) : 0;
+      if (ms(x.t) <= base) return;   /* 畳んだ分の中＝二重に数えない */
+      if (x.r && loserItems[String(x.r)] && loserItems[String(x.r)](k)) x.r = 0;   /* 負けた回の回答＝定着コーナー扱い */
+      out.ans[e] = x;
+    });
+    /* cfg */
+    var ca = a.cfg || { t: 0 }, cb = b.cfg || { t: 0 };
+    out.cfg = (ms(cb.t) > ms(ca.t)) ? Object.assign({}, cb) : Object.assign({}, ca);
+    return out;
+  };
+  /* 畳み込み: days より古い回答を tally へ（回数と○の回数だけ残す）。古い回は items を落として要約だけ残す（直近 keepRounds 回は丸ごと） */
+  M.compact = function (st, now, days, keepRounds) {
+    now = now || Date.now(); days = days || 45; keepRounds = keepRounds || 10;
+    var cutoff = now - days * 86400000;
+    var unfinished = {};
+    M.roundNos(st).forEach(function (n) { var r = st.rounds[String(n)]; if (r && r.items && !r.sum && !ms(r.done)) unfinished[n] = 1; });
+    var olds = Object.keys(st.ans).filter(function (e) { var a = st.ans[e]; return ms(a.t) <= cutoff && !(a.r && unfinished[a.r]); })
+      .sort(function (x, y) { return ms(st.ans[x].t) - ms(st.ans[y].t); });
+    olds.forEach(function (e) {
+      var a = st.ans[e], k = M.key(a.s, a.i), t = st.tally[k] || (st.tally[k] = [0, 0, 0]);
+      if (ms(a.t) > ms(t[2])) { t[1]++; if (a.ok) t[0]++; t[2] = ms(a.t); }
+      delete st.ans[e];
+    });
+    var nos = M.roundNos(st), keepFrom = nos.length > keepRounds ? nos[nos.length - keepRounds] : 0;
+    nos.forEach(function (n) {
+      var r = st.rounds[String(n)];
+      if (n < keepFrom && r && r.items && !r.sum && ms(r.t) <= cutoff && ms(r.done) > 0) {
+        st.rounds[String(n)] = { k: r.k, t: r.t, d: r.d, n: r.items.length, rev: r.rev, done: r.done || 0, sum: 1 };
+      }
+    });
+    return st;
+  };
+
+  /* ---------- 日付（JST の日番号・月曜始まりの週） ---------- */
+  M.dayNo = function (ms) { return Math.floor(((ms == null ? Date.now() : ms) + 9 * 3600000) / 86400000); };
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  M.ymd = function (d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
+  /* サイトと同じ: 端末のローカル時刻で、その週の月曜の日付 */
+  M.weekKeyOf = function (iso) {
+    var d = new Date(iso); if (isNaN(d)) return '';
+    var x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+    return M.ymd(x);
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = M;
+  if (G) G.MatomeCore = M;
+})(typeof window !== 'undefined' ? window : null);
+/* CORE:JS:END */
+/* AW:JS:BEGIN */
+/* 音声の先読み（英単語ノート・表現メモ・Gimmy英作文の3サイト共通・2026-10-28）。
+   正本は .claude/skills_assets/audio-warm/warm.js → inject.py で各サイトの AW:JS の目印の間へ配る。
+   音声は押した瞬間にネットから取りに行くと、iPhoneでは鳴るまで間があく（答えた後の自動読み上げが特に目立つ）。
+   そこで出題した時点で答えの音声を裏で取っておき、押したら手元の写しを鳴らす。
+     AudioWarm.warm([src, …]) … 先に取っておく（取り終わるまで待たない・失敗しても何もしない）
+     AudioWarm.src(src)       … 手元に写しがあればそれ、なければ元の src を返す（同期。押した瞬間の再生を止めない）
+     AudioWarm.play(audio, src) … audio に src（手元の写しがあればそれ）を入れて鳴らす。play() の Promise を返す。
+                                  写しで鳴らせなかったら、同じ audio で元の src に入れ替えて鳴らし直す（2026-10-30）
+   2026-10-30 iPhoneで答えの自動読み上げが鳴らなくなった。GitHub Pages は mp3 を audio/mp3（標準外）で返すので、
+   写し（blob）にもその型が付き、Safari が blob を再生できないことがある。写しは audio/mpeg に付け直し、
+   それでも鳴らなければ元の URL に戻す（この端末ではその後も写しを使わない）。
+   鳴らすときは必ず AudioWarm.play を通す（src だけ差し替えると、失敗したとき無音のままになる）。
+   取った音声は端末の Cache Storage にも残すので、次に開いたときもネットを待たない（AW_MAX 件まで、古いものから消す）。
+   file:// で開いたとき（テスト）や fetch の無い環境では何もしない＝元の src のまま再生する。
+   音声ファイルを同じ名前で作り直したときは AW_CACHE の末尾の版を上げる（古い写しを使わないため） */
+var AudioWarm = (function (G) {
+  if (G && G.AudioWarm) return G.AudioWarm;
+  var AW_CACHE = 'aw-audio-v1', AW_MAX = 1500, AW_MEM = 150;
+  var mem = new Map(), pend = {}, puts = 0, bad = false;
+  var on = !!G && typeof fetch === 'function' && !!G.location && /^https?:$/.test(G.location.protocol) && typeof URL !== 'undefined' && URL.createObjectURL;
+  function abs(s) { try { return new URL(s, G.location.href).href; } catch (e) { return String(s); } }
+  function keep(k, blob) {
+    if (mem.has(k)) return;
+    if (/\.mp3(\?|$)/i.test(k) && blob.type !== 'audio/mpeg') blob = new Blob([blob], { type: 'audio/mpeg' });
+    mem.set(k, URL.createObjectURL(blob));
+    if (mem.size > AW_MEM) { var f = mem.keys().next().value; URL.revokeObjectURL(mem.get(f)); mem.delete(f); }
+  }
+  function prune(c) {
+    if (++puts % 40) return;
+    c.keys().then(function (ks) { ks.slice(0, Math.max(0, ks.length - AW_MAX)).forEach(function (r) { c.delete(r); }); }).catch(function () {});
+  }
+  function get(k) {
+    if (!G.caches) return fetch(k);
+    return G.caches.open(AW_CACHE).then(function (c) {
+      return c.match(k).then(function (hit) {
+        if (hit) return hit;
+        return fetch(k).then(function (r) { if (r.ok) { c.put(k, r.clone()).then(function () { prune(c); }).catch(function () {}); } return r; });
+      });
+    }).catch(function () { return fetch(k); });
+  }
+  function warm(list) {
+    if (!on) return;
+    [].concat(list || []).forEach(function (s) {
+      if (!s) return;
+      var k = abs(s);
+      if (mem.has(k) || pend[k]) return;
+      pend[k] = 1;
+      get(k).then(function (r) { return r && r.ok ? r.blob() : null; })
+        .then(function (b) { if (b && b.size) keep(k, b); })
+        .catch(function () {})
+        .then(function () { delete pend[k]; });
+    });
+  }
+  function src(s) { return on && !bad && s ? (mem.get(abs(s)) || s) : s; }
+  function drop(s) { var k = abs(s), u = mem.get(k); if (u) { mem.delete(k); try { URL.revokeObjectURL(u); } catch (e) {} } }
+  /* 写しで鳴らせなかったとき、同じ audio のまま元の src に入れ替える（iPhoneは押した直後の audio なら鳴らし直せる） */
+  function fallback(a) {
+    if (a._awFb) return a._awFb;
+    if (!/^blob:/.test(a.src) || !a._awOrig) return null;
+    var r = a.playbackRate;
+    drop(a._awOrig); bad = true;
+    a.src = a._awOrig; a.playbackRate = r;
+    a._awFb = a.play() || Promise.resolve();
+    return a._awFb;
+  }
+  function play(a, s) {
+    var u = src(s), r = a.playbackRate;
+    a._awOrig = s; a._awFb = null;
+    if (!a._awG && a.addEventListener) {
+      a._awG = 1;
+      /* 写しの読み込み失敗は、ページ側の onerror（ボタンを戻す・「音声がありません」）に届かせない */
+      a.addEventListener('error', function (e) { if (/^blob:/.test(a.src) && fallback(a)) e.stopImmediatePropagation(); }, true);
+    }
+    a.src = u; a.playbackRate = r;
+    var p = a.play();
+    if (!p || !p.then || u === s) return p;
+    return p.catch(function (e) {
+      if (e && e.name === 'NotAllowedError') throw e;   // 自動再生の制限は写しのせいではない
+      var f = fallback(a);
+      if (f) return f;
+      throw e;
+    });
+  }
+  var api = { warm: warm, src: src, play: play };
+  if (G) G.AudioWarm = api;
+  return api;
+})(typeof window !== 'undefined' ? window : null);
+/* AW:JS:END */
+'use strict';
+const M = window.MatomeCore;
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SITES = M.SITES, SITE_NAME = M.SITE_NAME;
+const SITE_ICON = { v: '📕', g: '🎬', n: '📗', d: '🦉', p: '💬' };
+/* 問題データの読み先（同じ origin の公開ページ）。テストでは localStorage matome_src で差し替える */
+const SRC_DEFAULT = { v: '/vocab-notes/index.html', g: '/gimmy-english-composition/index.html', n: '/nextstage-plus/index.html', d: '/ai-english-test/det/index.html', p: '/expression-notes/index.html' };
+function srcMap() { try { return Object.assign({}, SRC_DEFAULT, JSON.parse(localStorage.getItem('matome_src') || '{}')); } catch (e) { return Object.assign({}, SRC_DEFAULT); } }
+const SRC = srcMap();
+const BASE = {}; SITES.forEach(s => { BASE[s] = SRC[s].replace(/[^/]*$/, ''); });
+const KEY = 'matome_v1', DATA_CACHE = 'matome-data-v1';
+const PCT = M.PCT;
+
+/* ================= 記録 ================= */
+let ST = M.empty();
+function load() { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && v.v === 1) ST = M.merge(M.empty(), v); } catch (e) {} }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(ST)); } catch (e) {} }
+function stats() { return M.statsFrom(ST); }
+function cfg() { return (ST.cfg && ST.cfg.v) || {}; }
+function setCfg(k, v) { ST.cfg = ST.cfg || { t: 0 }; ST.cfg.v = Object.assign({}, ST.cfg.v || {}); ST.cfg.v[k] = v; ST.cfg.t = Date.now(); save(); schedulePush(); }
+const detMode = () => cfg().det === 's' ? 's' : 'w';            /* DET 書く(w)／言う(s) */
+const autoSpeak = () => cfg().speak !== 0;                        /* 答え合わせで自動読み上げ */
+
+/* ================= 合言葉と Firestore ================= */
+const FB_CFG = { apiKey: 'AIzaSyASWojYpZ3KJBYG9V30Y4BmplUFORYOelw', authDomain: 'ai-english-review.firebaseapp.com', projectId: 'ai-english-review',
+  storageBucket: 'ai-english-review.firebasestorage.app', messagingSenderId: '146537476580', appId: '1:146537476580:web:4ef3dfdf9c0969f25b17f1' };
+const FBJS = 'https://www.gstatic.com/firebasejs/10.14.1/';
+function sid() { let v = null; try { v = localStorage.getItem('aien_sync_id'); } catch (e) {} return (v && v !== '__none__') ? v : null; }
+function script(src) { return new Promise((ok, ng) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ng; document.head.appendChild(s); }); }
+let _db = null;
+function db() {
+  if (_db) return _db;
+  const G = window;
+  const p = (G.firebase && G.firebase.firestore) ? Promise.resolve()
+    : (G.firebase ? Promise.resolve() : script(FBJS + 'firebase-app-compat.js')).then(() => G.firebase.firestore ? null : script(FBJS + 'firebase-firestore-compat.js'));
+  _db = p.then(() => { let a = null; try { a = G.firebase.app('matome'); } catch (e) { a = G.firebase.initializeApp(FB_CFG, 'matome'); } return a.firestore(); })
+    .catch(e => { _db = null; throw e; });
+  return _db;
+}
+const timeout = (p, ms) => Promise.race([p, new Promise((_, ng) => setTimeout(() => ng(new Error('timeout')), ms))]);
+const SY = { state: 'off', busy: false, again: false, timer: null, at: 0, lastOk: 0, doneSent: '' };
+function syncRef() { const id = sid(); return id ? db().then(d => d.collection('reviewLists').doc(id + '__matome')) : Promise.reject(new Error('nosid')); }
+/* 読む→合流。変わっていれば画面を描き直す（答えの途中は描き直さない） */
+function pull() {
+  if (!sid()) { SY.state = 'off'; return Promise.resolve(false); }
+  SY.state = 'busy'; paintSt();
+  return timeout(syncRef().then(r => r.get()), 8000).then(snap => {
+    let ch = false;
+    if (snap && snap.exists) { const d = snap.data(); if (d && typeof d.json === 'string') ch = adopt(JSON.parse(d.json)); }
+    SY.state = 'ok'; SY.lastOk = Date.now(); paintSt();
+    return ch;
+  }).catch(e => { console.warn('matome pull', e); SY.state = 'error'; paintSt(); return false; });
+}
+function adopt(remote) {
+  const before = JSON.stringify(ST);
+  ST = M.merge(ST, remote);
+  const ch = JSON.stringify(ST) !== before;
+  if (ch) save();
+  return ch;
+}
+function schedulePush(ms) {
+  if (!sid()) return;
+  const d = ms == null ? 30000 : ms, at = Date.now() + d;
+  if (SY.timer) { if (SY.at <= at) return; clearTimeout(SY.timer); }
+  SY.at = at; SY.timer = setTimeout(push, d);
+}
+function flush() { if (SY.timer) { clearTimeout(SY.timer); push(); } }
+function push() {
+  SY.timer = null;
+  if (!sid()) return Promise.resolve(false);
+  if (SY.busy) { SY.again = true; return Promise.resolve(false); }
+  SY.busy = true; SY.state = 'busy'; paintSt();
+  let ch = false, ref = null;
+  return syncRef().then(r => { ref = r; return ref.firestore.runTransaction(tx => tx.get(ref).then(snap => {
+    const d = snap && snap.exists ? snap.data() : null;
+    if (d && typeof d.json === 'string') ch = adopt(JSON.parse(d.json));   /* 合流で例外が出たら送らない（手元の状態で上書きしない） */
+    tx.set(ref, { json: JSON.stringify(ST), at: Date.now() });
+  })); }).then(() => {
+    SY.busy = false; SY.state = 'ok'; SY.lastOk = Date.now(); paintSt();
+    pushDone();
+    if (ch) onRemoteChange();
+    if (SY.again) { SY.again = false; schedulePush(300); }
+    return ch;
+  }).catch(e => { console.warn('matome push', e); SY.busy = false; SY.state = 'error'; paintSt(); schedulePush(15000); return false; });
+}
+/* 解いた印（各サイトが読む）。ans にある問題の和集合。前回送った中身と同じなら送らない */
+function doneUnion() {
+  const o = { v: {}, g: {}, n: {}, d: {}, p: {} };
+  Object.keys(ST.ans).forEach(e => { const a = ST.ans[e]; if (a && o[a.s]) o[a.s][a.i] = 1; });
+  Object.keys(ST.tally).forEach(k => { const i = k.indexOf(':'); const s = k.slice(0, i); if (o[s]) o[s][k.slice(i + 1)] = 1; });
+  const out = {}; SITES.forEach(s => { out[s] = Object.keys(o[s]); });
+  return out;
+}
+function pushDone() {
+  const id = sid(); if (!id) return;
+  const json = JSON.stringify(doneUnion());
+  if (SY.doneSent === id + '|' + json) return;
+  db().then(d => d.collection('reviewLists').doc(id + '__matome_done').set({ json, at: Date.now() }, { merge: true }))
+    .then(() => { SY.doneSent = id + '|' + json; }).catch(() => {});
+}
+function onRemoteChange() { syncRunToState(); }
+function setSyncWord() {
+  const cur = sid() || '';
+  const v = prompt('PCとスマホで記録を共有する「合言葉」を入れてください。\n各サイトと同じ合言葉を入れると、そのサイトで解いた問題を新規から外し、ここで解いた問題をサイトの「未解答だけ」から外せます。\n（空欄でOKすると共有をやめます）', cur);
+  if (v === null) return;
+  const w = v.trim();
+  try { localStorage.setItem('aien_sync_id', w ? w : '__none__'); } catch (e) {}
+  if (!w) { SY.state = 'off'; toast('共有をやめました（この端末の記録はそのまま）'); render(); return; }
+  toast('合言葉を保存しました。記録をそろえています…'); render();
+  pull().then(() => { if (window.SNSGate && SNSGate.connect) try { SNSGate.connect(); } catch (e) {} schedulePush(300); render(); });
+}
+function paintSt() {
+  const el = $('#hdSt'); if (!el) return;
+  const d = DT.loading ? '読み込み中… ' : '';
+  el.textContent = d + (sid() ? ({ ok: '✓ 共有中', busy: 'そろえています…', error: '⚠ つながっていません', off: '' }[SY.state] || '') : 'この端末だけ');
+}
+
+/* ================= 各サイトのデータ（公開ページを読む） ================= */
+const DT = { loading: 0, d: {}, info: {}, err: {} };   /* d[s] = 読み込みずみのデータ */
+async function fetchText(url) {
+  let cache = null, cached = null;
+  try { cache = await caches.open(DATA_CACHE); cached = await cache.match(url); } catch (e) { cache = null; }
+  const etag = cached && cached.headers.get('etag');
+  try {
+    const r = await fetch(url, { cache: 'no-cache', headers: etag ? { 'If-None-Match': etag } : {} });
+    if (r.status === 304 && cached) return { text: await cached.text(), from: 'cache' };
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (cache) { try { await cache.put(url, r.clone()); } catch (e) {} }
+    return { text: await r.text(), from: 'net' };
+  } catch (e) {
+    if (cached) return { text: await cached.text(), from: 'cache-offline' };
+    throw e;
+  }
+}
+function sliceLiteral(html, start, end) {
+  const i = html.indexOf(start); if (i < 0) throw new Error('見つからない: ' + start);
+  const j = html.indexOf(end, i + start.length); if (j < 0) throw new Error('終わりが見つからない: ' + start);
+  return html.slice(i + start.length, j + end.length);
+}
+const PARSE = {
+  v(html) {
+    const words = new Function('return [' + sliceLiteral(html, 'const WORDS = [', '\n];').replace(/\n\];$/, '\n]'))();
+    let merged = {};
+    try { merged = new Function('return {' + sliceLiteral(html, 'const MERGED_INTO = {', '\n};').replace(/\n\};$/, '\n}'))(); } catch (e) { merged = {}; }
+    const byId = {}; words.forEach(w => { byId[String(w.id)] = w; });
+    return { list: words, byId, merged, n: words.length };
+  },
+  g(html) {
+    const m = /const DATA = (\{[\s\S]*?\});\nconst ALL/.exec(html); if (!m) throw new Error('Gimmy の DATA が見つからない');
+    const data = JSON.parse(m[1]), byId = {}; (data.items || []).forEach(x => { byId[String(x.id)] = x; });
+    return { list: data.items || [], byId, lessons: data.lessons || [], n: (data.items || []).length };
+  },
+  n(html) {
+    const i = html.indexOf('const DATA = {'); if (i < 0) throw new Error('Nextstage の DATA が見つからない');
+    const j = html.indexOf('};\n', i);
+    const data = JSON.parse(html.slice(i + 'const DATA = '.length, j + 1)), byId = {};
+    (data.items || []).forEach(x => { byId[String(x.id)] = x; });
+    const points = data.points || {};
+    const chOf = it => String((points[it.point] || {}).chapter || '（章なし）');
+    return { list: data.items || [], byId, points, chOf, n: (data.items || []).length };
+  },
+  d(html) {
+    const i = html.indexOf('/*MODELS_START*/const MODELS='), j = html.indexOf(';/*MODELS_END*/');
+    if (i < 0 || j < 0) throw new Error('DET の MODELS が見つからない');
+    const MODELS = JSON.parse(html.slice(i + '/*MODELS_START*/const MODELS='.length, j));
+    let photos = []; const pm = /const PHOTOS=(\[[^\]]*\]);/.exec(html); if (pm) { try { photos = JSON.parse(pm[1]); } catch (e) {} }
+    const RSN = MODELS.rsn || { groups: [], cats: [], items: [] };
+    const SUPCAT = { g: '📐 文法の幅', d: '🧠 考えの深さ・つなぎ', v: '📚 語彙', e: '🎬 体験を生き生きと', s: '🏁 書き出し・まとめ' };
+    const catName = (list, id) => { const c = (list || []).find(x => x.id === id); return c ? (c.icon + ' ' + c.name) : id; };
+    const G = [
+      { id: 'wpx', short: '📷 写真', items: (MODELS.wpx || []).flatMap(c => c.items.map(k => Object.assign({}, k, { _cat: c.icon + ' ' + c.name }))) },
+      { id: 'sup', short: '🚀 表現', items: (MODELS.sup || []).map(k => Object.assign({}, k, { _cat: SUPCAT[k.cat] || k.cat })) },
+      { id: 'rul', short: '✏️ ルール', items: (MODELS.rul || []).map(k => Object.assign({}, k, { _cat: catName(MODELS.rulCats, k.cat) })) },
+      { id: 'top', short: '🗂 話題別', items: (MODELS.top || []).map(k => Object.assign({}, k, { _cat: catName(MODELS.topCats, k.cat), _tp: k.cat })) },
+      { id: 'rsn', short: '🆘 困ったら', items: RSN.items.filter(k => k.cat !== 'story' && k.grp !== 's').map(k => Object.assign({}, k, { _cat: catName(RSN.groups, k.grp) })) }
+    ];
+    const byId = {}, list = [];
+    G.forEach(g => g.items.forEach(k => { k._g = g.id; k._short = g.short; byId[k.id] = k; list.push(k); }));
+    return { list, byId, photos, n: list.length };
+  },
+  p(html) {
+    const phrases = new Function('return [' + sliceLiteral(html, 'const PHRASES = [', '\n];').replace(/\n\];$/, '\n]'))();
+    const byId = {}; phrases.forEach(p => { byId[String(p.id)] = p; });
+    return { list: phrases, byId, n: phrases.length };
+  }
+};
+async function loadSite(s, force) {
+  if (DT.d[s] && !force) return DT.d[s];
+  DT.loading++; paintSt();
+  try {
+    const r = await fetchText(SRC[s]);
+    const d = PARSE[s](r.text);
+    DT.d[s] = d; DT.info[s] = { n: d.n, at: Date.now(), from: r.from }; delete DT.err[s];
+    return d;
+  } catch (e) { DT.err[s] = String(e && e.message || e); throw e; }
+  finally { DT.loading--; paintSt(); if (V.view === 'home') renderDataCard(); }
+}
+function loadAll(force) { return Promise.all(SITES.map(s => loadSite(s, force).catch(() => null))); }
+const has = (s, i) => !!(DT.d[s] && DT.d[s].byId[String(i)]);
+const item = (s, i) => DT.d[s] ? DT.d[s].byId[String(i)] : null;
+const existsKey = k => { const i = k.indexOf(':'); return has(k.slice(0, i), k.slice(i + 1)); };
+/* 回の残りを数えるときの「ある」判定。まだ読めていないサイト・電波がなく古い写しで動いているサイトの問題は「ある」扱い（回を勝手に終わらせない）。
+   読めたサイトのデータに無い問題（サイトで消えた・統合された）だけ「ない」＝数えない */
+const siteStale = s => !DT.d[s] || !!(DT.info[s] && DT.info[s].from === 'cache-offline');
+const EX = (s, i) => siteStale(s) || has(s, i);
+
+/* ================= 各サイトの「解いた・削除した」を読む（Firestore・読むだけ） ================= */
+function ids(o) { return o ? Object.keys(o) : []; }
+async function readSiteRecords() {
+  const id = sid();
+  const out = { solved: { v: new Set(), g: new Set(), n: new Set(), d: new Set(), p: new Set() }, dels: { v: new Set(), g: new Set(), n: new Set(), d: new Set(), p: new Set() }, ok: false, missing: [] };
+  if (!id) return out;
+  const d = await db();
+  const get = name => d.collection('reviewLists').doc(id + '__' + name).get().then(s => (s && s.exists) ? s.data() : null).catch(() => { out.missing.push(name); return null; });
+  const J = (doc, k) => { try { return doc && typeof doc[k] === 'string' ? JSON.parse(doc[k]) : null; } catch (e) { return null; } };
+  const rvIds = rv => { const r = new Set(); if (!rv) return r; ids(rv.base).forEach(x => r.add(x)); ids(rv.wait).forEach(x => r.add(x)); Object.keys(rv.ev || {}).forEach(e => { const x = rv.ev[e]; if (x && x.i != null) r.add(String(x.i)); }); return r; };
+  const [vn, rvv, gm, rvg, ns, rvn, det, rvp, pn] = await timeout(Promise.all([
+    get('vocab_note'), get('rv_vocab'), get('gimmy_compose'), get('rv_gimmy'), get('nextstage_plus'), get('rv_nextstage'), get('det_tpl'), get('rv_phrase'), get('phrase_note')]), 12000);
+  /* 英単語 */
+  const U = J(vn, 'json');
+  if (U) { ids(U.stats).forEach(k => { const s = U.stats[k]; if (s && ((s.ok | 0) + (s.ng | 0)) > 0) out.solved.v.add(k); }); ids(U.dels).forEach(k => { if (U.dels[k] && U.dels[k].on) out.dels.v.add(k); }); }
+  rvIds(J(rvv, 'json')).forEach(x => out.solved.v.add(x));
+  /* Gimmy */
+  if (gm) { (gm.gm_seen || []).forEach(x => out.solved.g.add(String(x))); ids(gm.gm_del).forEach(k => { if (gm.gm_del[k] && gm.gm_del[k].on) out.dels.g.add(k); }); }
+  rvIds(J(rvg, 'json')).forEach(x => out.solved.g.add(x));
+  /* Nextstage */
+  if (ns) { (ns.ns_seen || []).forEach(x => out.solved.n.add(String(x))); ids(ns.ns_del).forEach(k => { if (ns.ns_del[k] && ns.ns_del[k].on) out.dels.n.add(k); }); }
+  rvIds(J(rvn, 'json')).forEach(x => out.solved.n.add(x));
+  /* DET（短文制作：tn と、元のコーナーで答えを見た印） */
+  const DS = J(det, 'json'), S = DS && DS.s;
+  if (S) { ids(S.tn).forEach(k => out.solved.d.add(k)); ['xdone', 'sdone', 'ldone', 'tdone', 'rdone'].forEach(f => ids(S[f]).forEach(k => out.solved.d.add(k))); }
+  /* 表現メモ（rv の記録＋新しい __phrase_note） */
+  rvIds(J(rvp, 'json')).forEach(x => out.solved.p.add(x));
+  const PN = J(pn, 'json');
+  if (PN) { ids(PN.stats).forEach(k => { const s = PN.stats[k]; if (s && ((s.ok | 0) + (s.ng | 0)) > 0) out.solved.p.add(k); }); ids(PN.dels).forEach(k => { if (PN.dels[k] && PN.dels[k].on) out.dels.p.add(k); }); }
+  out.ok = true;
+  return out;
+}
+
+/* ================= 問題の整形（サイトごと） ================= */
+const weekKeyOf = M.weekKeyOf;
+function vocabGenre(w) { if (!w.src) return 'self'; if (w.src === 'note' && /^bizmate/i.test(String(w.srcRef || '').trim())) return 'biz'; return w.src; }
+function canCloze(w) {
+  const senses = w.senses || [], idx = senses.findIndex(s => s && s.ex); if (idx < 0) return false;
+  const s = senses[idx], tgt = s.target || w.word;
+  return new RegExp('\\b' + String(tgt).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(s.ex);
+}
+const isBizPhrase = p => !!(p && p.src === 'note' && /^bizmate/i.test(String(p.srcRef || '').trim()));
+/* 新規の候補を作る（サイトのデータ − サイトで削除 − サイトで解いた − このアプリで解いた/回に入れた） */
+function buildCands(rec) {
+  const st = stats(), inRound = {};
+  Object.keys(ST.rounds).forEach(n => { (ST.rounds[n].items || []).forEach(it => { inRound[M.key(it[0], it[1])] = 1; }); });
+  const used = (s, i) => { const k = M.key(s, i); return !!(st[k] && st[k].n) || !!inRound[k]; };
+  const c = { v: [], g: [], n: [], d: [], p: [] };
+  const vd = DT.d.v, gd = DT.d.g, nd = DT.d.n, dd = DT.d.d, pd = DT.d.p;
+  if (vd) {
+    const merged = vd.merged || {}, solved = new Set(); rec.solved.v.forEach(x => solved.add(String(merged[x] || x)));
+    const dels = new Set(); rec.dels.v.forEach(x => dels.add(String(merged[x] || x)));
+    vd.list.forEach(w => { const i = String(w.id); if (dels.has(i) || solved.has(i) || used('v', i)) return; c.v.push({ i, wk: weekKeyOf(w.savedAt), cz: canCloze(w) }); });
+  }
+  if (gd) gd.list.forEach(x => { const i = String(x.id); if (rec.dels.g.has(i) || rec.solved.g.has(i) || used('g', i)) return; c.g.push({ i }); });
+  if (nd) nd.list.forEach(x => { const i = String(x.id); if (rec.dels.n.has(i) || rec.solved.n.has(i) || used('n', i)) return; c.n.push({ i, ch: nd.chOf(x), no: x.no, sub: x.sub || '' }); });
+  if (dd) dd.list.forEach(x => { const i = String(x.id); if (rec.solved.d.has(i) || used('d', i)) return; c.d.push({ i, g: x._g, tp: x._tp || '' }); });
+  if (pd) pd.list.forEach(x => { const i = String(x.id); if (rec.dels.p.has(i) || rec.solved.p.has(i) || used('p', i)) return; c.p.push({ i, wk: weekKeyOf(x.savedAt), biz: isBizPhrase(x) }); });
+  return c;
+}
+/* このアプリで解いた全問題（サイトに今もある・削除されていない）＝夜の復習の候補 */
+function reviewCands(rec) {
+  const st = stats(), out = [];
+  Object.keys(st).forEach(k => {
+    const s = st[k]; if (!s.n || !existsKey(k)) return;
+    const i = k.indexOf(':'), site = k.slice(0, i), id = k.slice(i + 1);
+    if (rec && rec.dels[site] && rec.dels[site].has(id)) return;
+    out.push({ s: site, i: id, pct: M.pctAdj(s.ok, s.n) });
+  });
+  return out;
+}
+/* ================= 音声 ================= */
+const AUD = new Audio(); AUD.preload = 'auto';
+let lastAud = '';
+function play(src) { if (!src) return; try { AUD.pause(); } catch (e) {} lastAud = src; const p = AudioWarm.play(AUD, src); if (p && p.catch) p.catch(() => {}); }
+function stopAud() { try { AUD.pause(); } catch (e) {} }
+const AUDIO = {
+  v: (it) => BASE.v + 'audio/' + it.id + '.mp3',
+  vex: (it, si) => BASE.v + 'audio/' + it.id + '_' + ((si | 0) + 1) + '.mp3',
+  g: (it) => BASE.g + 'audio/' + it.id + '.mp3',
+  gap: (it, n) => BASE.g + 'audio_apply/' + it.id + '_' + (n + 1) + '.mp3',
+  n: (it) => it.au ? BASE.n + 'audio/' + it.id + '.mp3?v=' + it.au : '',
+  d: (it) => it.au ? BASE.d + 'audio/' + it.au + '.mp3' : '',
+  p: (it) => BASE.p + 'audio/' + it.id + '.mp3',
+  pap: (it) => BASE.p + 'audio_apply/' + it.id + '_1.mp3'
+};
+function ansAudio(s, it, meta) {
+  if (s === 'v') return meta && meta.f === 'fib' ? AUDIO.vex(it, meta.si | 0) : AUDIO.v(it);
+  return AUDIO[s] ? AUDIO[s](it) : '';
+}
+const spk = (src, auto) => src ? '<button class="spk" type="button" onclick="play(' + JSON.stringify(src) + ')" aria-label="聞く"' + (auto ? ' data-auto="1"' : '') + '>🔊</button>' : '';
+
+/* ================= 採点ボタン（rv.js の rvGradeHtml と同じ形・サイトごとの言葉） ================= */
+const GRADE_TXT = {
+  v: ['① 思い出せた', '答え・ヒントを見る前に、自力で言えた／書けた', '② 惜しい', '主要部分は出たが一部ちがった／ヒントが必要だった', '③ 思い出せなかった', '出てこなかった・主要部分がちがった・答えを見て分かった'],
+  g: ['① 思い出せた', '答えを見る前に、英語を声に出して言えた', '② 惜しい', '主要部分は出たが一部ちがった', '③ 思い出せなかった', '出てこなかった・主要部分がちがった・答えを見て分かった'],
+  n: ['① 思い出せた', '答えを見る前に、問われている文法を自分で再現できた', '② 惜しい', '主要部分は出たが一部ちがった／ヒントが必要だった', '③ 思い出せなかった', '出てこなかった・主要部分がちがった・答えを見て分かった'],
+  dw: ['① 書けた', '模範と同じ内容を、自力で書けた（ちがう言い方でもOK）', '② あいまい（惜しい）', '一部は出たが文として完成しなかった／重要な語や形で迷った', '③ まだ', 'ほとんど出なかった／答えを見て初めてわかった'],
+  ds: ['① 言えた', '模範と同じ内容を、自力で言えた（ちがう言い方でもOK）', '② あいまい（惜しい）', '一部は出たが文として完成しなかった／重要な語や形で迷った', '③ まだ', 'ほとんど出なかった／答えを見て初めてわかった'],
+  p: ['① 自力で言えた', '答え・ヒントを見る前に、伝えたい意味をおおむね適切な英語で言えた（模範例と同じ言い方でなくてよい）', '② 助けがあれば言えた', '一部は出たが文として完成しなかった／重要な語や文法で迷った／ヒントを使った', '③ まだ言えなかった', 'ほとんど出なかった／意味が大きく変わった／答えを見て初めてわかった']
+};
+function gradeHtml(fn, o) {
+  o = o || {};
+  const T = GRADE_TXT[o.site] || GRADE_TXT.v, sel = o.sel == null ? null : M.gradeOf(o.sel);
+  const b = (g, cls) => '<button type="button" class="rv-g ' + cls + (sel === g ? ' rv-on' : '') + '"' + (g === 1 && o.hint ? ' disabled' : '')
+    + ' onclick="' + fn + '(' + PCT[g] + ')"><b>' + esc(T[(g - 1) * 2]) + '</b><small>' + esc(T[(g - 1) * 2 + 1]) + '</small></button>';
+  return '<div class="rv-grade"><div class="rv-grade-q">' + esc(o.q || '答えやヒントを見る前に、自分で思い出せましたか？') + '</div>'
+    + (o.ref ? '<div class="rv-grade-ref">' + o.ref + '</div>' : '')
+    + b(1, 'rv-g1') + b(2, 'rv-g2') + b(3, 'rv-g3')
+    + (o.hint ? '<div class="rv-grade-ref">ヒントを見たので、②までで付けます（②＝×）。</div>' : '')
+    + (o.fix ? '<div class="rv-grade-ref">付け直しても回数は増えません。○になるのは①だけです。</div>' : '')
+    + '</div>';
+}
+const gradeLabel = g => g === 1 ? '① 思い出せた（○）' : g === 2 ? '② 惜しい（×）' : '③ 思い出せなかった（×）';
+
+/* ================= 1問の描き方（サイトごと） =================
+   Q = { s, i, it(データ), meta, idx, hinted, revealed, typed, chosen, built, eid, pct }
+   ask(Q) → 答える前の中身 / bindAsk(Q) / ans(Q, r) → 答えの中身（r＝照らし合わせ） / check(Q) → {empty, match, note, yours} */
+function normAns(s) { return String(s || '').trim().toLowerCase().replace(/[.,!?;:]+$/g, '').replace(/\s+/g, ' '); }
+function diffChars(user, correct) {
+  const a = String(user || ''), b = String(correct || ''), m = a.length, n = b.length, dp = [];
+  for (let i = 0; i <= m; i++) dp.push(new Array(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) dp[i][j] = a[i].toLowerCase() === b[j].toLowerCase() ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  let i = 0, j = 0, out = '';
+  while (i < m && j < n) {
+    if (a[i].toLowerCase() === b[j].toLowerCase()) { out += '<span class="ok">' + esc(b[j]) + '</span>'; i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { out += '<span class="ng">' + esc(a[i]) + '</span>'; i++; }
+    else { out += '<span class="miss">' + esc(b[j]) + '</span>'; j++; }
+  }
+  while (i < m) out += '<span class="ng">' + esc(a[i++]) + '</span>';
+  while (j < n) out += '<span class="miss">' + esc(b[j++]) + '</span>';
+  return out;
+}
+/* 語の単位の差分（DET・表現メモ）。赤の取り消し線＝よけいな語・緑の下線＝足りない語 */
+function diffWordsHtml(typed, model) {
+  const tk = t => (String(t).match(/[\p{L}\p{N}'’-]+/gu) || []), norm = w => w.toLowerCase().replace(/’/g, "'").normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const a = tk(typed), b = tk(model), A = a.map(norm), B = b.map(norm), n = A.length, m = B.length;
+  const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && A[i] === B[j]) { out.push(esc(a[i])); i++; j++; }
+    else if (j < m && (i >= n || L[i][j + 1] > L[i + 1][j])) { out.push('<span class="cmiss">' + esc(b[j]) + '</span>'); j++; }
+    else { out.push('<span class="cbad">' + esc(a[i]) + '</span>'); i++; }
+  }
+  return { same: n === m && L[0][0] === m, html: out.join(' ') };
+}
+
+/* ---- 英単語ノート ---- */
+const CLOZE_FUNC = new Set(("a an the of to in on at for with by from up out off over into onto about around down away back through as and or but so than that this these those it its i you he she we they me him her us them my your his our their one one's oneself someone somebody something sb sth be is am are was were been being do does did have has had not no any some all every everything anything nothing what which who how when where why if will would can could should may might must shall just very too much many more most such there here now then upon within without across along against among between behind beyond under toward towards until while during after before since via per wanna gonna gotta shoulda coulda woulda well really pretty quite rather even still also only ever again already yet almost").split(' '));
+const CLOZE_LIGHT = /^(get|gets|got|gotten|getting|take|takes|took|taken|taking|make|makes|made|making|give|gives|gave|given|giving|go|goes|went|gone|going|come|comes|came|coming|put|puts|putting|keep|keeps|kept|keeping|set|sets|setting|let|lets|letting)$/;
+function clozeTokens(actual) {
+  const parts = String(actual).split(/(\s+)/).filter(x => x !== '');
+  const half = x => ({ keep: x.slice(0, Math.floor(x.length / 2)), rest: x.slice(Math.floor(x.length / 2)) });
+  const words = parts.map((x, i) => /^\s+$/.test(x) ? -1 : i).filter(i => i >= 0);
+  if (words.length <= 1) return parts.map(x => /^\s+$/.test(x) ? { sp: x } : half(x));
+  const bare = i => parts[i].toLowerCase().replace(/[’]/g, "'").replace(/[^a-z']/g, '');
+  const fn = i => { const b = bare(i); return CLOZE_FUNC.has(b) || /n't$/.test(b) || (b.includes("'") && CLOZE_FUNC.has(b.split("'")[0])); };
+  const content = words.filter(i => !fn(i) && bare(i).replace(/'/g, '').length >= 2);
+  let pick = content.find(i => !CLOZE_LIGHT.test(bare(i)));
+  if (pick === undefined) pick = content.length ? content[0] : words.reduce((a, b) => bare(b).length > bare(a).length ? b : a);
+  return parts.map((x, i) => {
+    if (i !== pick) return { sp: x };
+    const lead = x.length > 1 ? (x.match(/^[^A-Za-z0-9]*[A-Za-z0-9]/) || [x.charAt(0)])[0] : '';
+    return lead.length < x.length ? { keep: lead, rest: x.slice(lead.length) } : half(x);
+  });
+}
+function markTarget(sent, target) {
+  const e = esc(sent); if (!target) return e;
+  return e.replace(new RegExp('\\b(' + esc(target).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')\\b', 'i'), '<b>$1</b>');
+}
+/* 問題の形を決める（出題時に1回）。4択の選択肢は回を作ったときの保存（meta.o）から。無ければその場で作る */
+function prepVocab(Q) {
+  const w = Q.it, senses = w.senses || [], meta = Q.meta || {};
+  if (meta.f === 'fib' && canCloze(w)) {
+    const si = senses.findIndex(s => s && s.ex), s = senses[si], tgt = s.target || w.word;
+    const m = s.ex.match(new RegExp('\\b' + String(tgt).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i'));
+    Q.kind = 'fib'; Q.si = si; Q.answer = m[0]; Q.tok = clozeTokens(m[0]); Q.pre = s.ex.slice(0, m.index); Q.post = s.ex.slice(m.index + m[0].length); Q.sub = s.exJa || '';
+    return;
+  }
+  Q.kind = 'e2j';
+  const rng = M.rng('c|' + (Q.no || 0) + '|' + Q.idx + '|' + w.id);
+  let si = meta.si, o = meta.o;
+  if (si == null || !senses[si] || !(o && o.length >= 3)) { const c = M.vocabChoices(w, DT.d.v.list, rng); si = c.si; o = c.o; }
+  Q.si = si; Q.answer = (senses[si] || {}).ja || '';
+  const others = o.map(([id, js]) => { const x = item('v', id); return x ? (((x.senses || [])[js] || {}).ja || x.word) : null; }).filter(Boolean);
+  while (others.length < 3) { const c = M.vocabChoices(w, DT.d.v.list, rng); c.o.forEach(([id, js]) => { const x = item('v', id); const ja = x ? (((x.senses || [])[js] || {}).ja || x.word) : null; if (ja && others.indexOf(ja) < 0 && ja !== Q.answer && others.length < 3) others.push(ja); }); if (!c.o.length) break; }
+  Q.choices = M.shuffle([Q.answer].concat(others), rng);
+}
+const R_v = {
+  ask(Q) {
+    const w = Q.it;
+    if (Q.kind === 'fib') {
+      let bi = 0;
+      const mid = Q.tok.map(t => t.sp != null ? esc(t.sp) : '<span class="cw">' + esc(t.keep) + '<input class="ci" data-bi="' + (bi++) + '" maxlength="' + t.rest.length + '" style="width:calc(' + t.rest.length + 'ch + ' + (t.rest.length + 6) + 'px)" placeholder="' + '_'.repeat(t.rest.length) + '" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></span>').join('');
+      return '<div class="q-sub" style="text-align:left;margin-bottom:4px">Type the missing letters to complete the text below</div>'
+        + '<div class="q-sent">' + esc(Q.pre) + mid + esc(Q.post) + '</div>'
+        + (Q.sub ? '<div id="clozeJa" style="margin-top:6px">' + (Q.hinted ? '<div class="q-sub" style="text-align:left">' + esc(Q.sub) + '</div>' : '<button type="button" class="btn-mini" onclick="vocabJa()">💡 日本語訳を表示（見ると②まで＝×）</button>') + '</div>' : '')
+        + '<div class="next-row"><button class="pri" onclick="submitQ()">答え合わせ</button></div><div class="q-sub">空欄のままでも答え合わせできます（答えを見て自己採点）</div>';
+    }
+    const s = (w.senses || [])[Q.si] || {};
+    return '<div class="q-prompt">' + esc(w.word) + '</div><div style="text-align:center">' + spk(AUDIO.v(w)) + '</div>'
+      + '<div class="q-sub">' + esc(s.pos ? '（' + s.pos + 'としての意味）' : '') + '</div>'
+      + '<div class="choices">' + Q.choices.map((c, i) => '<button class="choice" data-ci="' + i + '" onclick="vocabChoose(' + i + ')">' + esc(c) + '</button>').join('') + '</div>';
+  },
+  bind(Q) {
+    const cis = Array.from(document.querySelectorAll('.ci'));
+    cis.forEach((c, k) => {
+      c.addEventListener('input', () => { if (c.value.length >= c.maxLength && cis[k + 1]) cis[k + 1].focus(); });
+      c.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitQ(); } else if (e.key === 'Backspace' && !c.value && cis[k - 1]) { e.preventDefault(); cis[k - 1].focus(); } });
+    });
+  },
+  check(Q) {
+    const cis = Array.from(document.querySelectorAll('.ci')), typed = cis.map(c => c.value);
+    if (!typed.some(t => String(t || '').trim())) return { empty: true, match: false, yours: '' };
+    let b = 0; const v = Q.tok.map(t => t.sp != null ? t.sp : t.keep + String(typed[b++] || '').trim()).join('');
+    return { empty: false, match: normAns(v) === normAns(Q.answer), yours: v };
+  },
+  ans(Q, r) {
+    const w = Q.it, s = (w.senses || [])[Q.si] || {};
+    let h = '';
+    if (Q.kind === 'fib') {
+      if (!r.match && r.yours) h += '<div class="diff-box">' + diffChars(r.yours, Q.answer) + '</div>';
+      h += '<div class="ans-line">' + esc(Q.answer) + '</div>';
+    } else h += '<div class="ans-line">' + esc(Q.answer) + '</div>';
+    h += '<div class="q-sub" style="margin-top:6px">' + esc(w.word) + ' … ' + esc(s.ja || '') + '</div>';
+    if (s.ex) h += '<div class="ex-box" style="margin-top:10px"><div>' + spk(AUDIO.vex(w, Q.si)) + '<span>' + markTarget(s.ex, s.target || w.word) + '</span></div>' + (s.exJa ? '<div class="ex-ja">' + esc(s.exJa) + '</div>' : '') + '</div>';
+    if (w.origin && w.origin.note) h += '<details class="fold"><summary>語源をひらく</summary><div style="margin-top:6px">' + (w.origin.parts || []).map(p => esc(p.p) + '（' + esc(p.type) + '：' + esc(p.mean) + '）').join(' ＋ ') + '</div><div class="muted" style="margin-top:4px">' + esc(w.origin.note) + '</div></details>';
+    return h;
+  }
+};
+function vocabJa() { const Q = V.q; if (!Q || Q.revealed) return; Q.hinted = true; const b = $('#clozeJa'); if (b) b.innerHTML = '<div class="q-sub" style="text-align:left">' + esc(Q.sub) + '</div><div class="muted">日本語訳を見たので、正解しても ② 惜しい（×）で付けます</div>'; const c = document.querySelector('.ci'); if (c) c.focus(); }
+function vocabChoose(ci) {
+  const Q = V.q; if (!Q || Q.revealed) return;
+  const picked = Q.choices[ci], ok = picked === Q.answer;
+  document.querySelectorAll('.choice').forEach((b, i) => { if (Q.choices[i] === Q.answer) b.classList.add('correct'); else if (i === ci) b.classList.add('wrong'); b.onclick = null; });
+  reveal({ empty: false, match: ok, yours: picked, auto: true });
+}
+
+/* ---- Gimmy英作文 ---- */
+const R_g = {
+  ask(Q) { return '<div class="muted">' + esc(Q.it.patternJa || '') + '</div><div class="g-ja">' + esc(Q.it.ja) + '</div><div class="next-row"><button class="pri" onclick="submitQ(true)">答えを見る</button></div><div class="muted">まず声に出して英語を言ってから「答えを見る」</div>'; },
+  ans(Q) {
+    const it = Q.it, les = ((DT.d.g || {}).lessons || []).find(l => l.lessonId === it.lesson) || {};
+    return '<div class="g-en">' + esc(it.en) + ' ' + spk(AUDIO.g(it)) + '</div>'
+      + '<div><span class="pill">' + esc(it.pattern || '') + '</span></div>'
+      + '<div class="g-meta">' + esc(it.explanation || '') + '</div>'
+      + ((it.apply || []).length ? '<ul class="apply">' + it.apply.map((a, n) => '<li><div class="aj">' + esc(a.ja) + '</div><div class="ae">' + esc(a.en) + ' ' + spk(AUDIO.gap(it, n)) + '</div></li>').join('') + '</ul>' : '')
+      + (it.src ? '<div class="muted">出典 <a href="' + esc(it.src) + '" target="_blank" rel="noopener" style="color:var(--sub)">' + esc(les.postedAt || '') + ' のリール</a></div>' : '');
+  }
+};
+
+/* ---- Nextstage問題集 ---- */
+const NS_TYPE = { choice: '4択', fill: '空所補充', order: '並べかえ', part: '部分英訳', write: '英作文' };
+const isBlankType = t => t === 'fill' || t === 'part';
+function nsNorm(s) { return String(s || '').toLowerCase().replace(/[’‘`]/g, "'").replace(/[“”"]/g, '').replace(/[.,!?;:()\[\]—–\-]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function nsJaHtml(it) { const ja = it.ja || '', p = it.jaPart, i = p ? ja.indexOf(p) : -1; if (i < 0) return esc(ja); return esc(ja.slice(0, i)) + '<span class="jp">' + esc(p) + '</span>' + esc(ja.slice(i + p.length)); }
+function nsJaSplit(ja) { const m = String(ja || '').match(/^([\s\S]*?)\s*(（(?:下線部|頭文字|不適切)[^（）]*）)\s*$/); return m ? { main: m[1], note: m[2] } : { main: String(ja || ''), note: '' }; }
+function nsJaQHtml(Q) {
+  const it = Q.it;
+  if (!it.jaHide || Q.revealed) return nsJaHtml(it);
+  if (Q.hinted) return nsJaHtml(it) + '<span class="jaref">ヒントを見たので、正解しても ② 惜しい（×）で付けます</span>';
+  const s = nsJaSplit(it.ja);
+  return (s.note ? '<span class="jn">' + esc(s.note) + '</span>' : '') + '<button type="button" class="jahint" onclick="nsShowJa()">ヒント：日本語訳を表示（見ると②まで＝×）</button>';
+}
+function nsShowJa() { const Q = V.q; if (!Q || Q.revealed || !Q.it.jaHide) return; Q.hinted = true; const el = $('#nsJa'); if (el) el.innerHTML = nsJaQHtml(Q); }
+function nsAnswerHtml(it) {
+  if (it.type === 'order') return (esc(it.pre) + ' <b>' + esc(it.answer) + '</b> ' + esc(it.post)).replace(/ (<\/b>)? ?\.$/, '$1.');
+  if (isBlankType(it.type)) { let k = 0; return esc(it.stem).replace(/___/g, () => '<b>' + esc(it.blanks[k++][0]) + '</b>').replace(/ \./g, '.'); }
+  if (it.type === 'choice') return '<b>' + it.answer + '. ' + esc(it.choices[it.answer - 1]) + '</b><div style="font-size:15px;margin-top:4px">' + esc(it.full || '') + '</div>';
+  return '<b>' + esc(it.full) + '</b>';
+}
+function nsExplHtml(it) {
+  const nd = DT.d.n, e = it.expl || (it.explRef && nd.byId[it.explRef] && nd.byId[it.explRef].expl), P = nd.points[it.point];
+  let h = '';
+  if (e) h += '<div class="expl"><div class="eh">' + esc(e.head) + (e.tags || []).map(t => '<span class="etag">' + esc(t) + '</span>').join('') + '</div>' + (e.body || []).map(b => '<p>' + esc(b) + '</p>').join('') + '</div>';
+  if (P && P.seiri) h += '<div class="seiri"><div class="sn">' + esc(P.seiri.name) + '</div><div class="muted">' + esc(P.seiri.lead) + '</div>' + (P.seiri.rows || []).map(r => '<div>' + esc(r) + '</div>').join('') + '</div>';
+  return h;
+}
+function nsAltsHtml(it) {
+  if (it.type !== 'choice') return '';
+  const cm = it.cm || [], rows = [];
+  it.choices.forEach((c, k) => { const ok = k + 1 === it.answer, m = cm[k] || ''; if (!m && !ok) return; rows.push('<div class="alt' + (ok ? ' ok' : '') + '"><span class="an">' + '①②③④⑤'[k] + '</span><span class="ae">' + esc(c) + '</span>' + (ok ? '<span class="an">✓ 正解</span>' : '') + (m ? '<span class="am">' + esc(m) + '</span>' : '') + '</div>'); });
+  return rows.length ? '<div class="alts"><div class="lab">選択肢の意味</div>' + rows.join('') + '</div>' : '';
+}
+const R_n = {
+  ask(Q) {
+    const it = Q.it, nd = DT.d.n, P = nd.points[it.point] || {};
+    let body;
+    if (isBlankType(it.type)) { let k = 0; body = '<div class="q-stem">' + esc(it.stem).replace(/___/g, () => '<input data-k="' + (k++) + '"' + (it.type === 'part' ? ' class="wide"' : '') + ' autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next">') + '</div>'; }
+    else if (it.type === 'order') body = '<div class="q-stem">' + esc(it.pre) + ' ( ' + it.words.map(esc).join(' / ') + ' ) ' + esc(it.post) + '</div><div class="muted" style="margin-top:8px">語をタップして並べる（もう一度タップで戻す）</div><div class="chips" id="chips"></div><div class="built" id="built"></div>';
+    else if (it.type === 'choice') body = '<div class="q-stem">' + esc(it.stem) + '</div><div class="opts" id="opts"></div>';
+    else body = '<textarea class="ta" id="nsWrite" placeholder="英語で書く" autocapitalize="off" spellcheck="false"></textarea>';
+    return '<div class="row"><span class="qno">' + esc(it.no + (it.sub ? '(' + it.sub + ')' : '')) + '</span><span class="muted">Point ' + esc(it.point) + '｜' + esc(P.title || '') + ' ／ ' + esc(NS_TYPE[it.type] || it.type) + '</span></div>'
+      + '<div class="q-ja" id="nsJa">' + nsJaQHtml(Q) + '</div>' + body
+      + '<div class="next-row"><button class="pri" onclick="submitQ()">提出（答えを見る）</button>' + (it.type === 'write' || it.type === 'choice' ? '' : '<button onclick="nsClear()">消す</button>') + '</div><div class="muted" id="nsNote">' + (it.type === 'choice' ? '選んだら「提出」。' : '') + '空欄のまま提出すると、答えを見て自己採点になります</div>';
+  },
+  bind(Q) {
+    const it = Q.it; Q.built = []; Q.chosen = 0;
+    if (it.type === 'order') nsRenderOrder(Q); else if (it.type === 'choice') nsRenderChoice(Q);
+    const ins = Array.from(document.querySelectorAll('.q-stem input'));
+    ins.forEach((inp, i) => inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (ins[i + 1]) ins[i + 1].focus(); else submitQ(); } }));
+  },
+  check(Q) {
+    const it = Q.it;
+    if (isBlankType(it.type)) {
+      const ins = Array.from(document.querySelectorAll('.q-stem input')), vals = ins.map(i => i.value.trim());
+      const okEach = vals.map((v, k) => !!v && it.blanks[k].some(a => nsNorm(a) === nsNorm(v)));
+      ins.forEach((inp, k) => { inp.classList.add(okEach[k] ? 'ok' : 'ng'); inp.readOnly = true; });
+      const empty = vals.every(v => !v);
+      return { empty, match: okEach.every(Boolean), note: empty ? '' : '空所 ' + okEach.filter(Boolean).length + ' / ' + okEach.length + ' が一致', yours: empty ? '' : vals.map(v => v || '（空欄）').join(' ／ ') };
+    }
+    if (it.type === 'order') { const s = Q.built.map(i => it.words[i]).join(' '), empty = !Q.built.length; return { empty, match: !empty && nsNorm(s) === nsNorm(it.answer), note: empty ? '' : (Q.built.length < it.words.length ? it.words.length + '語のうち' + Q.built.length + '語だけ並べた' : '語順がちがう'), yours: empty ? '' : it.pre + ' ' + s + ' ' + it.post }; }
+    if (it.type === 'choice') return { empty: !Q.chosen, match: Q.chosen === it.answer, note: Q.chosen ? 'えらんだ答えがちがう' : '', yours: Q.chosen ? '①②③④⑤'[Q.chosen - 1] + ' ' + it.choices[Q.chosen - 1] : '' };
+    const ta = $('#nsWrite'), v = (ta ? ta.value : '').trim(); if (ta) ta.readOnly = true;
+    const alts = [it.full].concat(it.alts || []);
+    return { empty: !v, match: !!v && alts.some(a => nsNorm(a) === nsNorm(v)), note: v ? '正解と同じ文ではない' : '', yours: v };
+  },
+  ans(Q, r) {
+    const it = Q.it;
+    const ja = $('#nsJa'); if (ja) ja.innerHTML = nsJaHtml(it);
+    if (it.type === 'order') nsRenderOrder(Q); if (it.type === 'choice') nsRenderChoice(Q);
+    return '<div class="ans"><div class="lab">正解</div><div class="en">' + nsAnswerHtml(it) + ' ' + spk(AUDIO.n(it)) + '</div>' + (r.yours ? '<div class="yours">あなたの答え: ' + esc(r.yours) + '</div>' : r.empty ? '<div class="yours">答えずに提出しました</div>' : '') + '</div>'
+      + (r.match ? '' : r.note ? '<div class="auto ng">参考: ' + esc(r.note) + (it.type === 'choice' ? '' : '（言い換えでも文法が合っていれば①・②にできます）') + '</div>' : '')
+      + ((Q.extraHtml = nsAltsHtml(it) + nsExplHtml(it)), '');   /* 長い部分は採点ボタンのあとに（reveal が足す） */
+  }
+};
+function nsRenderOrder(Q) {
+  const it = Q.it, ch = $('#chips'), bu = $('#built'); if (!ch || !bu) return;
+  ch.innerHTML = it.words.map((w, i) => '<button type="button" class="' + (Q.built.indexOf(i) >= 0 ? 'used' : '') + '" onclick="nsTap(' + i + ')" ' + (Q.revealed ? 'disabled' : '') + '>' + esc(w) + '</button>').join('');
+  bu.innerHTML = '<span class="ph">' + esc(it.pre) + '</span>' + (Q.built.length ? Q.built.map((wi, k) => '<button type="button" onclick="nsUntap(' + k + ')" ' + (Q.revealed ? 'disabled' : '') + '>' + esc(it.words[wi]) + '</button>').join('') : '<span class="ph">（ここに並ぶ）</span>') + '<span class="ph">' + esc(it.post) + '</span>';
+}
+function nsTap(i) { const Q = V.q; if (!Q || Q.revealed || Q.built.indexOf(i) >= 0) return; Q.built.push(i); nsRenderOrder(Q); }
+function nsUntap(k) { const Q = V.q; if (!Q || Q.revealed) return; Q.built.splice(k, 1); nsRenderOrder(Q); }
+function nsRenderChoice(Q) { const el = $('#opts'); if (!el) return; el.innerHTML = Q.it.choices.map((c, i) => '<button type="button" class="' + (Q.chosen === i + 1 ? 'sel' : '') + ' ' + (Q.revealed && Q.it.answer === i + 1 ? 'right' : '') + '" onclick="nsChoose(' + (i + 1) + ')" ' + (Q.revealed ? 'disabled' : '') + '>' + '①②③④⑤'[i] + ' ' + esc(c) + '</button>').join(''); }
+function nsChoose(n) { const Q = V.q; if (!Q || Q.revealed) return; Q.chosen = Q.chosen === n ? 0 : n; nsRenderChoice(Q); const nn = $('#nsNote'); if (nn) nn.textContent = Q.chosen ? '「提出（答えを見る）」で答え合わせ' : '選んだら「提出」。空欄のまま提出すると、答えを見て自己採点になります'; }
+function nsClear() { const Q = V.q; if (!Q || Q.revealed) return; if (Q.it.type === 'order') { Q.built = []; nsRenderOrder(Q); } document.querySelectorAll('.q-stem input').forEach(i => { i.value = ''; }); }
+
+/* ---- DET 短文制作 ---- */
+function tplHTML(t) { return esc(t).replace(/【([^】]*)】/g, '<span class="bl">【$1】</span>'); }
+function keyHTML(raw, keys) {
+  const ch = []; let f = false, o = false;
+  for (let i = 0; i < raw.length;) { const z = raw.substr(i, 2); if (z === '{{' || z === '}}') { f = z === '{{'; i += 2; continue; } if (z === '[[' || z === ']]') { o = z === '[['; i += 2; continue; } ch.push({ c: raw[i], k: false, u: false, r: false, t: false }); i++; }
+  const pl = ch.map(x => x.c).join('');
+  (keys || []).forEach(k => { const j = k.m ? pl.indexOf(k.m) : -1; if (j >= 0) for (let x = j; x < j + k.m.length; x++) { if (k.c === 'supk') ch[x].u = true; else if (k.c === 'rsnk') ch[x].r = true; else if (k.c === 'topk') ch[x].t = true; else ch[x].k = true; } });
+  let h = '', cur = null, buf = '';
+  const flush = () => { if (!buf) return; const c = ((cur.k ? 'key ' : '') + (cur.u ? 'supk ' : '') + (cur.r ? 'rsnk ' : '') + (cur.t ? 'topk' : '')).trim(); h += c ? '<span class="' + c + '">' + esc(buf) + '</span>' : esc(buf); buf = ''; };
+  ch.forEach(x => { if (!cur || cur.k !== x.k || cur.u !== x.u || cur.r !== x.r || cur.t !== x.t) { flush(); cur = x; } buf += x.c; }); flush();
+  return h;
+}
+function maskHTML(s, m) {
+  if (Array.isArray(m)) { let i = 0, out = ''; m.map(x => [s.indexOf(x), x]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0]).forEach(([j, x]) => { if (j < i) return; out += esc(s.slice(i, j)) + maskHTML(x, x); i = j + x.length; }); return out + esc(s.slice(i)); }
+  const j = s.indexOf(m); if (j < 0) return esc(s);
+  const box = m.split(/(\s+)/).map(w => /^\s+$/.test(w) ? w : (/[A-Za-z]/.test(w) ? '<span class="hw">' + esc(w[0] + '·'.repeat(Math.max(0, w.replace(/[^A-Za-z'’-]/g, '').length - 1))) + '</span>' : esc(w))).join('');
+  return esc(s.slice(0, j)) + box + esc(s.slice(j + m.length));
+}
+const photoURL = p => 'https://images.unsplash.com/photo-' + p + '?w=900&h=600&fit=crop&auto=format&q=70';
+const rulPlan = k => k.cat === 'plan', rulX = k => rulPlan(k) ? '△ ' : '✗ ';
+const rulExact = t => String(t || '').trim().replace(/\s+/g, ' ').replace(/[’‘]/g, "'").replace(/[“”]/g, '"');
+const R_d = {
+  ask(Q) {
+    const k = Q.it, g = k._g, f = detMode(), ph = (DT.d.d || {}).photos || [];
+    const head = '<div style="margin-bottom:6px"><span class="supc">' + esc(k._short) + '</span><span class="muted" style="font-size:12.5px">' + esc(k._cat || '') + '　' + (f === 'w' ? '✍️ 書く' : '🗣 言う') + '</span></div>';
+    const ta = p => '<textarea class="ta" id="detTa" placeholder="' + esc(p) + '" autocapitalize="sentences" spellcheck="false"></textarea>';
+    let h = head;
+    if (g === 'wpx') {
+      h += '<img class="photo" alt="お題の写真" src="' + esc(photoURL(ph[k.p] || '')) + '" style="margin-bottom:10px"><div class="big" style="font-weight:700">' + esc(k.ask || ('この写真の' + k.q + 'について、英語で1文で述べなさい。')) + '</div>'
+        + (f === 'w' ? ta('ここに英語で書く（書かずに声に出して言ってもOK）') : '<div class="muted" style="margin-top:8px">写真を見て、声に出して1文で言ってから「答え」。</div>')
+        + '<div class="row" style="margin-top:8px"><button type="button" id="detH" onclick="detHint()">ヒント：使う表現</button></div><div id="detHint" class="muted" style="margin-top:6px"></div>';
+    } else if (g === 'rul') {
+      h += '<div class="big" style="font-weight:700;margin:6px 0 10px">' + esc(k.sja) + '</div><div class="muted">' + (rulPlan(k) ? 'もっとよく書ける文' : 'まちがいのある文') + '</div><div class="rng" style="font-size:16px">' + rulX(k) + esc(k.ng) + '</div>'
+        + (f === 'w' ? ta(rulPlan(k) ? '書き言葉らしく書き直す' : '正しく直して書く') : '<div class="muted" style="margin-top:8px">' + (rulPlan(k) ? '書き言葉らしく直して' : '正しく直して') + '、声に出して言ってから「答え」。</div>')
+        + '<div class="row" style="margin-top:8px"><button type="button" id="detH" onclick="detHint()">ヒント：ルール</button></div><div id="detHint" class="muted" style="margin-top:6px"></div>';
+    } else {
+      h += '<div class="muted">' + esc(k.ja) + '</div><div class="big" style="font-weight:700;margin:6px 0 10px">' + esc(k.sja) + '</div>';
+      if (f === 'w') h += ta('この日本語を英語で書く（使う形はヒントで見られます）') + '<div class="row" style="margin-top:8px"><button type="button" id="detH" onclick="detHint()">ヒント：使う形</button></div><div id="detHint" class="muted" style="margin-top:6px"></div>';
+      else h += '<div style="font-size:16.5px;line-height:1.8">' + maskHTML(k.s, k.ms || k.m) + '</div><div class="muted" style="margin-top:8px">頭文字だけ見えている部分を、声に出して言ってから「答え」（文まるごと言えるとなお良い）。</div>';
+    }
+    return h + '<div class="next-row"><button class="pri" onclick="submitQ(true)">答え</button></div>';
+  },
+  check(Q) { const ta = $('#detTa'); const v = ta ? ta.value.trim() : ''; if (ta) ta.readOnly = true; return { empty: !v, match: false, yours: v, selfOnly: true }; },
+  ans(Q, r) {
+    const k = Q.it, g = k._g, typed = r.yours || '', ph = (DT.d.d || {}).photos || [];
+    let h = '';
+    if (g === 'wpx') h += '<img class="photo" alt="お題の写真" src="' + esc(photoURL(ph[k.p] || '')) + '" style="margin-bottom:10px">';
+    else h += (g === 'rul' ? '' : '<div class="muted">' + esc(k.ja) + '</div>') + '<div style="font-weight:700;margin:4px 0 10px">' + esc(k.sja) + '</div>';
+    if (detMode() === 'w' && !typed) h += '<div class="muted" style="margin-bottom:8px">あなたの文：（書いていません）</div>';
+    if (typed) { const d = diffWordsHtml(typed, k.s), same = d.same && (g !== 'rul' || rulExact(typed) === rulExact(k.s)); h += '<div class="muted">あなたの文' + (d.same ? '' : '（赤の取り消し線＝よけいな語・緑の下線＝足りない語）') + '</div><div style="font-size:15.5px;line-height:1.9;margin-bottom:8px">' + (same ? '<b style="color:var(--ok)">✓ 模範とぴったり同じ</b>' : d.same ? esc(typed) + '<div class="muted">単語は同じです。カンマ・ピリオド・大文字を、下の文とくらべてください。</div>' : d.html) + '</div>'; }
+    if (g === 'wpx') return h + '<div class="muted">模範の1文</div><div style="font-size:16.5px;line-height:1.8">' + keyHTML(k.s, [k]) + ' ' + spk(AUDIO.d(k)) + '</div><div class="row" style="margin-top:8px"><span class="role">テンプレ' + esc(k.r) + '</span><span class="ken">' + tplHTML(k.g || k.m) + '</span><span class="kja">' + esc(k.ja) + '</span></div>';
+    if (g === 'rul') return h + '<div style="font-weight:700;margin-top:6px">' + esc(k.t) + '</div><div class="rng">' + rulX(k) + esc(k.ng) + '</div><div class="rok">✓ ' + keyHTML(k.s, [{ m: k.m, c: 'supk' }]) + ' ' + spk(AUDIO.d(k)) + '</div><div class="why">💡 ' + esc(k.why) + '</div>';
+    const cls = g === 'sup' ? 'supk' : g === 'rsn' ? 'rsnk' : 'topk';
+    return h + '<div class="muted">模範の文</div><div style="font-size:16.5px;line-height:1.8">' + keyHTML(k.s, (k.ms || [k.m]).map(m => ({ m, c: cls }))) + ' ' + spk(AUDIO.d(k)) + '</div><div class="row" style="margin-top:8px"><span class="ken">' + tplHTML(k.g || k.m) + '</span></div>' + (k.why ? '<div class="why">💡 ' + esc(k.why) + '</div>' : k.use ? '<div class="why">💡 ' + esc(k.use) + '</div>' : '');
+  },
+  rateQ(Q) { const g = Q.it._g, f = detMode(); return g === 'wpx' ? '同じ内容を' + (f === 'w' ? '書けた' : '言えた') + 'ら①（ちがう言い方でも、写真に合っていればOK）' : g === 'rul' ? 'ルールの所が直っていれば①（ほかの正しい言い方でもOK）' : f === 'w' ? 'この形を使って書けたら①（ほかの単語はちがってもOK）' : '頭文字だけだった部分（答えでは色のマーカー）を言えたら①'; }
+};
+function detHint() { const Q = V.q; if (!Q || Q.revealed) return; const k = Q.it, el = $('#detHint'), b = $('#detH'); if (!el) return; el.innerHTML = k._g === 'rul' ? 'ルール：' + esc(k.t) : k._g === 'wpx' ? '使う表現：<b>' + esc(k.ja) + '</b>' : '使う形：<span class="ken">' + tplHTML(k.g || k.m) + '</span>'; if (b) b.disabled = true; }
+
+/* ---- 表現メモ ---- */
+const relEn = r => typeof r === 'string' ? r : String((r && r.en) || '');
+const relHtml = list => (list || []).filter(r => relEn(r)).map(r => esc(relEn(r)) + (r && typeof r === 'object' && r.note ? '<span class="muted">（' + esc(r.note) + '）</span>' : '')).join(' / ');
+const hintOf = en => String(en).replace(/[A-Za-z][A-Za-z']*/g, w => w[0] + '_'.repeat(Math.max(0, w.length - 1)));
+function meaningHintOf(p) { if (p.coreJa) return String(p.coreJa); const m = String(p.explanation || '').match(/「([^」]{1,24})」/); return (m && !/[A-Za-z]/.test(m[1])) ? m[1] : ''; }
+function coreHintOf(p) {
+  if (p.core) return String(p.core);
+  if (!(p.apply && p.apply.length)) return '';
+  const split = s => String(s).replace(/[^A-Za-z0-9'\s-]/g, ' ').split(/\s+/).filter(Boolean);
+  const A = split(p.en), B = split(p.apply[0].en), la = A.map(x => x.toLowerCase()), lb = B.map(x => x.toLowerCase());
+  let best = 0, at = 0;
+  for (let i = 0; i < la.length; i++) for (let j = 0; j < lb.length; j++) { let k = 0; while (i + k < la.length && j + k < lb.length && la[i + k] === lb[j + k]) k++; if (k > best) { best = k; at = i; } }
+  return best >= 2 && best < A.length ? A.slice(at, at + best).join(' ') + ' …' : '';
+}
+const R_p = {
+  ask(Q) {
+    const p = Q.it;
+    return '<div class="test-ja">' + esc(p.ja) + '</div>' + (p.scene ? '<div class="test-scene">🎬 場面：' + esc(p.scene) + '</div>' : '')
+      + '<div class="hint-line">英文は隠れています。まず<b>声に出して</b>言ってみましょう（知っている表現で意味が伝わればOK）。</div>'
+      + '<div class="next-row"><button class="pri" onclick="submitQ(true)">👁 答えを見る</button><button onclick="pnHintMenu()">💡 ヒント</button></div><div id="hintBox"></div>';
+  },
+  ans(Q) {
+    const p = Q.it, core = coreHintOf(p), pts = [];
+    if (core) pts.push('中心の表現 <b>' + esc(core) + '</b>' + (p.coreJa ? '（' + esc(p.coreJa) + '）' : '') + ' を使えたか');
+    if (p.caution) pts.push('注意：' + esc(p.caution));
+    pts.push('伝えたい意味が伝わる英語だったか（模範例と同じ言い方でなくてよい）');
+    return '<div class="ans-block"><div class="ans-label">模範例（言い方の一例。同じでなくてOK）</div><div class="ans-en">' + esc(p.en) + ' ' + spk(AUDIO.p(p)) + '</div></div>'
+      + '<div class="check-pts"><b>確認するポイント</b><br>・' + pts.join('<br>・') + '</div>'
+      + (p.explanation ? '<div class="mini-exp">💡 ' + esc(p.explanation) + '</div>' : '')
+      + (p.related && p.related.length ? '<div class="mini-exp"><b>言い換え:</b> ' + relHtml(p.related) + '</div>' : '')
+      + ((p.apply || []).length ? '<div class="ans-block"><div class="ans-label">🚀 応用（別の場面で使うと）</div>' + p.apply.map(a => '<div class="muted">' + esc(a.ja) + '</div><div class="ans-en">' + esc(a.en) + ' ' + spk(AUDIO.pap(p)) + '</div>').join('') + '</div>' : '');
+  }
+};
+function pnHintMenu() { const Q = V.q; if (!Q || Q.revealed) return; Q.hintMenu = true; pnHintBox(); }
+function pnHint(kind) { const Q = V.q; if (!Q || Q.revealed) return; Q.hinted = true; Q.hints = Q.hints || {}; Q.hints[kind] = 1; pnHintBox(); }
+function pnHintBox() {
+  const Q = V.q, box = $('#hintBox'); if (!Q || !box) return;
+  const p = Q.it, h = Q.hints || {}, mh = meaningHintOf(p), ch = coreHintOf(p);
+  const btn = (k, lab, ok) => ok ? '<button type="button" class="' + (h[k] ? 'used' : '') + '" onclick="pnHint(\'' + k + '\')">' + lab + '</button>' : '';
+  box.innerHTML = '<div class="hint-menu">' + btn('meaning', '① 意味のヒント', !!mh) + btn('core', '② 構文のヒント', !!ch) + btn('letters', '③ 語数・頭文字', true) + '</div>'
+    + (h.meaning && mh ? '<div class="hint-item"><b>意味のヒント</b>「' + esc(mh) + '」を表す言い方を使う</div>' : '')
+    + (h.core && ch ? '<div class="hint-item"><b>構文のヒント</b>' + esc(ch) + '</div>' : '')
+    + (h.letters ? '<div class="hint-item"><b>語数・頭文字</b><div class="hint-text">' + esc(hintOf(p.en)) + '</div></div>' : '')
+    + '<div class="diff-legend">必要なものだけ開いてください。ヒントを1つでも開くと、採点は②まで（＝×）になります。</div>';
+}
+const R = { v: R_v, g: R_g, n: R_n, d: R_d, p: R_p };
+/* ================= 画面の状態と進み方 ================= */
+const V = { view: 'home', run: null, q: null };
+/* run = { kind:'round'|'weak'|'prac', no, items:[[s,i,meta]], idx, prac, res:[{s,i,ok,pct}], back } */
+function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
+function clearToasts() { document.querySelectorAll('.toast').forEach(t => t.remove()); }
+function go(view) { stopAud(); clearToasts(); V.view = view; if (view === 'home') { V.run = null; V.q = null; } render(); window.scrollTo(0, 0); }
+function render() {
+  if (V.view === 'home') renderHome();
+  else if (V.view === 'q') renderQ();
+  else if (V.view === 'result') renderResult();
+  /* 'msg'（出せない問題の知らせ）は描き直さない */
+}
+const kindName = k => k === 'am' ? '朝' : '夜';
+function roundTitle(no) { const r = ST.rounds[String(no)]; return r ? '第' + no + '回（' + kindName(r.k) + '）' : ''; }
+function fmtDay(ms) { const d = new Date(ms); return (d.getMonth() + 1) + '/' + d.getDate(); }
+
+/* ---------- ホーム ---------- */
+function renderHome() {
+  const st = stats(), no = M.currentNo(ST), r = no ? ST.rounds[String(no)] : null;
+  if (r && r.items && !r.sum) markDoneIfFinished(no);
+  const left = no ? M.roundLeft(ST, no, EX) : 0;
+  const mc = M.masteryCounts(st, DT.d.v && DT.d.g && DT.d.n && DT.d.d && DT.d.p ? existsKey : null);
+  let h = '';
+  /* 今の回 */
+  h += '<div class="card"><h2>📅 今の回</h2>';
+  if (!r) h += '<div class="muted">まず第1回（朝）＝新規100問（5サイト×20問）から始めます。回は始めたときに中身が決まり、PCとスマホで同じ順番になります。</div><div style="margin-top:12px"><button class="pri big" onclick="startRound()">第1回（朝）を始める</button></div>';
+  else if (r.sum || !r.items) h += '<div class="muted">古い回の記録だけがあります。</div><div style="margin-top:12px"><button class="pri big" onclick="startRound()">第' + (no + 1) + '回（' + kindName(M.nextKind(ST)) + '）を始める</button></div>';
+  else if (left > 0 && !(+r.done || 0)) {
+    const done = r.items.length - left;
+    h += '<div style="font-size:17px;font-weight:700">' + roundTitle(no) + '　<span class="muted">' + fmtDay(r.t) + '</span></div>'
+      + '<div class="bar"><i style="width:' + Math.round(done / r.items.length * 100) + '%"></i></div>'
+      + '<div class="muted">' + done + ' / ' + r.items.length + '問　<b style="color:var(--ink)">残り ' + left + '問</b>　' + (r.rev ? '復習 ' + r.rev + '・新規 ' + (r.items.length - r.rev) : '新規 ' + r.items.length) + (r.nsCh ? '　Nextstage: ' + esc(r.nsCh) : '') + '</div>'
+      + (r.items.length < 100 ? '<div class="note">この回は' + r.items.length + '問です（新規にできる問題が足りなかったため）。</div>' : '')
+      + '<div style="margin-top:12px"><button class="pri big" onclick="resumeRound()">続ける（残り ' + left + '問）</button></div>';
+  } else {
+    const ans = M.roundAnswers(ST, no), ok = ans.filter(a => a && a.ok).length;
+    h += '<div style="font-size:17px;font-weight:700">' + roundTitle(no) + ' おわり　<span class="muted">' + fmtDay(r.t) + '</span></div>'
+      + '<div class="muted">○ ' + ok + '　× ' + (ans.length - ok) + '　／ ' + ans.length + '問</div>'
+      + '<div style="margin-top:12px"><button class="pri big" onclick="startRound()">第' + (no + 1) + '回（' + kindName(M.nextKind(ST)) + '）を始める</button></div>'
+      + '<div class="muted" style="margin-top:6px">' + (M.nextKind(ST) === 'pm' ? '夜＝復習25問（正答率の低い順）＋新規75問' : '朝＝直前の夜で×だった問題を全部＋○から正答率の低い順＋新規') + '</div>';
+  }
+  h += '</div>';
+  /* 定着 */
+  h += '<div class="card"><h2>🏆 定着</h2><div class="grid2"><div class="stat"><b style="color:var(--ok)">' + mc.mastered + '</b><span>定着した問題（正答率80%超）</span></div><div class="stat"><b style="color:var(--mid)">' + mc.weak + '</b><span>まだ（80%以下）</span></div></div>'
+    + '<div class="muted" style="margin-top:8px">○は①だけ。正答率＝○÷解いた回数（朝・夜・このコーナーを全部数える）。80%を超えたら「定着」＝1回目で○なら、その時点で定着です。90%以上は100%として数えます。</div>'
+    + (mc.weak ? '<div class="row" style="margin-top:10px"><span class="muted">定着率を上げる：</span>' + [10, 20, 30].filter(n => n < mc.weak).concat([0]).map(n => '<button onclick="startWeak(' + n + ')">' + (n ? n + '問' : 'ぜんぶ（' + mc.weak + '）') + '</button>').join('') + '</div><div class="muted" style="margin-top:4px">正答率の低い順。ここで解いた分も正答率に入ります（朝・夜の回には影響しません）。</div>' : '<div class="muted" style="margin-top:8px">まだ（80%以下）の問題が出たら、ここから練習できます。</div>')
+    + '</div>';
+  /* 設定 */
+  h += '<div class="card"><h2>⚙️ 設定</h2>'
+    + '<div class="row" style="margin-bottom:8px"><span style="min-width:9em">DET 短文制作</span><span class="seg"><button class="' + (detMode() === 'w' ? 'on' : '') + '" onclick="setCfg(\'det\',\'w\');render()">✍️ 書く</button><button class="' + (detMode() === 's' ? 'on' : '') + '" onclick="setCfg(\'det\',\'s\');render()">🗣 言う</button></span></div>'
+    + '<div class="row" style="margin-bottom:8px"><span style="min-width:9em">答えの自動読み上げ</span><span class="seg"><button class="' + (autoSpeak() ? 'on' : '') + '" onclick="setCfg(\'speak\',1);render()">あり</button><button class="' + (!autoSpeak() ? 'on' : '') + '" onclick="setCfg(\'speak\',0);render()">なし</button></span></div>'
+    + '<div class="row"><span style="min-width:9em">合言葉</span>' + (sid() ? '<span class="muted">「' + esc(sid()) + '」で共有中 ' + ({ ok: '✓', busy: '…', error: '⚠ つながっていません', off: '' }[SY.state] || '') + '</span><button onclick="setSyncWord()">変更</button>' : '<button class="pri" onclick="setSyncWord()">合言葉を入れて共有する</button>') + '</div>'
+    + (sid() ? '' : '<div class="note">合言葉が無いと、各サイトで解いた問題を新規から外せず、ここで解いた問題もサイトの「未解答だけ」に残ります。各サイトと同じ合言葉を入れてください。</div>')
+    + '</div>';
+  /* データ */
+  h += '<div class="card" id="dataCard">' + dataCardHtml() + '</div>';
+  /* 記録 */
+  const nos = M.roundNos(ST).slice().reverse().slice(0, 12);
+  if (nos.length) {
+    h += '<div class="card"><h2>📒 これまでの回</h2><ul class="rounds" style="padding:0;margin:0">' + nos.map(n => {
+      const x = ST.rounds[String(n)]; if (!x) return '';
+      if (x.sum || !x.items) return '<li><span>第' + n + '回（' + kindName(x.k) + '）</span><span class="muted">' + fmtDay(x.t) + '　' + x.n + '問</span></li>';
+      const a = M.roundAnswers(ST, n), ok = a.filter(y => y && y.ok).length, ng = a.filter(y => y && !y.ok).length, lf = (+x.done || 0) ? 0 : M.roundLeft(ST, n, EX);
+      return '<li><span>第' + n + '回（' + kindName(x.k) + '）</span><span class="muted">' + fmtDay(x.t) + '</span><span class="right"><span class="ok">○' + ok + '</span>　<span class="ng">×' + ng + '</span>' + (lf ? '　<span class="muted">残り' + lf + '</span>' : '') + '</span></li>';
+    }).join('') + '</ul></div>';
+  }
+  $('#app').innerHTML = h;
+  paintSt();
+}
+function dataCardHtml() {
+  return '<h2>🗂 問題データ</h2><div class="muted">各サイトの公開ページから読みます（サイトに問題が増えると、次に回を始めるときから反映）。</div>'
+    + '<ul class="rounds" style="padding:0;margin:8px 0 0">' + SITES.map(s => { const i = DT.info[s], e = DT.err[s]; return '<li><span class="chip s-' + s + '">' + SITE_ICON[s] + ' ' + esc(SITE_NAME[s]) + '</span><span class="right muted">' + (i ? i.n + '問　' + (i.from === 'net' ? '取得ずみ' : i.from === 'cache' ? '変更なし' : '前回の写し（電波なし）') : e ? '⚠ 読めませんでした' : DT.loading ? '読み込み中…' : '未読み込み') + '</span></li>'; }).join('') + '</ul>'
+    + '<div class="row" style="margin-top:8px"><button onclick="reloadData()">もう一度読み込む</button></div>';
+}
+function renderDataCard() { const el = $('#dataCard'); if (el) el.innerHTML = dataCardHtml(); }
+function reloadData() { loadAll(true).then(() => { renderDataCard(); toast('読み込みました'); }); }
+
+/* ---------- 回を始める・続ける ---------- */
+async function startRound(reload, allowMissing) {
+  const no = M.currentNo(ST), cur = no ? ST.rounds[String(no)] : null;
+  if (cur && cur.items && !cur.sum && !markDoneIfFinished(no)) return resumeRound();
+  const kind = M.nextKind(ST), newNo = no + 1;
+  $('#app').innerHTML = '<div class="card"><h2>第' + newNo + '回（' + kindName(kind) + '）を組んでいます…</h2><div class="muted" id="prep">各サイトの問題データを読んでいます</div></div>';
+  try {
+    await loadAll(!!reload);
+    const miss = SITES.filter(s => !DT.d[s]);
+    if (miss.length === SITES.length) throw new Error('どのサイトの問題データも読めませんでした。電波を確かめてください。');
+    if (miss.length && !allowMissing) {
+      /* 一部のサイトが読めない＝黙って4サイトで組まない（回の中身は確定して両端末に残るため） */
+      $('#app').innerHTML = '<div class="card"><h2>' + esc(miss.map(s => SITE_NAME[s]).join('・')) + ' の問題データが読めませんでした</h2><div class="muted">' + esc(miss.map(s => DT.err[s] || '').filter(Boolean).join(' / ')) + '</div><div class="muted" style="margin-top:6px">このまま始めると、読めた' + (SITES.length - miss.length) + 'サイトだけで回を組み、その中身で確定します（PC・スマホとも同じ回になります）。電波を確かめて、もう一度読み込むのがおすすめです。</div><div class="next-row"><button class="pri" onclick="startRound(true)">もう一度読み込む</button><button onclick="startRound(false, true)">読めたサイトだけで始める</button><button onclick="go(\'home\')">ホームへ</button></div></div>';
+      return;
+    }
+    if (sid()) { $('#prep').textContent = '各サイトの解いた記録を読んでいます'; await pull(); }
+    let rec = null;
+    try { rec = await readSiteRecords(); } catch (e) { rec = null; }
+    if (sid() && !(rec && rec.ok)) {
+      $('#app').innerHTML = '<div class="card"><h2>各サイトの記録を読めませんでした</h2><div class="muted">電波を確かめてください。このまま始めると、サイトで解いた問題も新規に入ることがあります。</div><div class="next-row"><button class="pri" onclick="startRound()">もう一度</button><button onclick="startRoundAnyway()">このまま始める</button><button onclick="go(\'home\')">ホームへ</button></div></div>';
+      return;
+    }
+    if (no && ST.rounds[String(no)] && !ST.rounds[String(no)].items) { /* 要約だけの回が最新＝そのまま次の番号で作る */ }
+    if (M.currentNo(ST) !== no) { go('home'); return toast('ほかの端末で回が進んでいました'); }
+    buildAndStart(newNo, kind, rec || { solved: { v: new Set(), g: new Set(), n: new Set(), d: new Set(), p: new Set() }, dels: { v: new Set(), g: new Set(), n: new Set(), d: new Set(), p: new Set() }, ok: false });
+  } catch (e) {
+    $('#app').innerHTML = '<div class="card"><h2>始められませんでした</h2><div class="muted">' + esc(e && e.message || e) + '</div><div class="next-row"><button class="pri" onclick="startRound()">もう一度</button><button onclick="go(\'home\')">ホームへ</button></div></div>';
+  }
+}
+function startRoundAnyway() { const no = M.currentNo(ST); buildAndStart(no + 1, M.nextKind(ST), { solved: { v: new Set(), g: new Set(), n: new Set(), d: new Set(), p: new Set() }, dels: { v: new Set(), g: new Set(), n: new Set(), d: new Set(), p: new Set() }, ok: false }); }
+function buildAndStart(newNo, kind, rec) {
+  const st = stats(), prevNo = newNo - 1, prev = ST.rounds[String(prevNo)];
+  const seed = (sid() || 'local') + '|' + newNo + '|' + Date.now();
+  const opt = { no: newNo, kind, seed, cands: buildCands(rec), review: reviewCands(rec), vocabPool: DT.d.v ? DT.d.v.list : [], wordOf: id => item('v', id), canCloze: id => { const w = item('v', id); return !!(w && canCloze(w)); } };
+  if (kind === 'am' && prev && prev.items && prev.k === 'pm') {
+    opt.prevNight = (M.prevNightResults(ST, prevNo, st) || []).filter(x => existsKey(M.key(x.s, x.i)) && !(rec.dels[x.s] && rec.dels[x.s].has(x.i)));
+  }
+  if (kind === 'pm' && prev && prev.nsCh) opt.nsCh = prev.nsCh;
+  const r = M.buildRound(opt);
+  if (!r.items.length) { $('#app').innerHTML = '<div class="card"><h2>出せる問題がありません</h2><div class="muted">新規にできる問題が5サイトとも尽きていて、復習の候補もありません。各サイトに問題を足すか、定着率を上げるコーナーをどうぞ。</div><div class="next-row"><button class="pri" onclick="go(\'home\')">ホームへ</button></div></div>'; return; }
+  ST.rounds[String(newNo)] = { k: kind, t: Date.now(), d: M.dayNo(), items: r.items, rev: r.rev, nsCh: r.nsCh || null, done: 0 };
+  save(); flush(); schedulePush(0);
+  if (r.plan.short) toast('新規にできる問題が足りないので、この回は' + r.items.length + '問です');
+  V.run = { kind: 'round', no: newNo, items: r.items, idx: 0, prac: false, res: [] };
+  V.view = 'q'; nextUnanswered(); renderQ(); window.scrollTo(0, 0);
+}
+async function resumeRound() {
+  const no = M.currentNo(ST), r = ST.rounds[String(no)]; if (!r || !r.items) return go('home');
+  $('#app').innerHTML = '<div class="card"><div class="muted">問題データを読んでいます…</div></div>';
+  await loadAll(false);
+  const miss = SITES.filter(s => !DT.d[s]);
+  if (miss.length) toast(miss.map(s => SITE_NAME[s]).join('・') + ' の問題データが読めないので、その問題はあとに回します');
+  V.run = { kind: 'round', no, items: r.items, idx: 0, prac: false, res: [] };
+  V.view = 'q'; nextUnanswered(); renderQ(); window.scrollTo(0, 0);
+}
+/* 回が終わっていれば done の印（解き終えた時刻）を付けて送る。サイトのデータから消えた問題は数えない。終わっていれば true */
+function markDoneIfFinished(no) {
+  const r = ST.rounds[String(no)]; if (!r || !r.items || r.sum) return false;
+  if ((+r.done || 0) > 0) return true;
+  if (M.roundLeft(ST, no, EX) > 0) return false;
+  r.done = Date.now(); save(); flush(); schedulePush(0); return true;
+}
+/* 記録が外から変わったあと（ほかの端末からの合流・同じ端末の別タブ）に、いまの画面を記録に合わせる */
+function syncRunToState() {
+  if (V.view === 'home' || V.view === 'result') return render();
+  if (V.view !== 'q' || !V.run) return;
+  const base = V.run.prac && V.run.back ? V.run.back.run : V.run;
+  if (!base || base.kind !== 'round') return;
+  const r = ST.rounds[String(base.no)];
+  if (!r || !r.items || r.sum) { go('home'); return toast('この回はほかの端末で片づいていました'); }
+  if (JSON.stringify(r.items) !== JSON.stringify(base.items)) {
+    /* 2台が別々に同じ回番号を始めた＝先に始めた方の回に合わせる（負けた回の答えは定着コーナー扱いで残る） */
+    base.items = r.items; toast('ほかの端末で先に始めた回に合わせました');
+    if (V.run.prac) return;
+    stopAud(); V.run.idx = 0; nextUnanswered(); if (V.run.idx >= V.run.items.length) return finishRun(); return renderQ();
+  }
+  if (!V.run.prac && V.q && !V.q.eid && M.roundAnswers(ST, base.no)[V.run.idx]) {
+    toast('この問題は別の画面で答えていました'); stopAud(); nextUnanswered(); if (V.run.idx >= V.run.items.length) return finishRun(); return renderQ();
+  }
+}
+/* 回の中で、まだ答えていない最初の問題へ（データに無い問題は飛ばして「答えなし」のまま＝回は完了扱いにしない。×にも○にもしない） */
+function nextUnanswered() {
+  const run = V.run; if (!run || run.kind !== 'round') return;
+  const ans = M.roundAnswers(ST, run.no);
+  let i = run.idx;
+  while (i < run.items.length && (ans[i] || !has(run.items[i][0], run.items[i][1]))) i++;
+  run.idx = i;
+}
+/* 定着率を上げるコーナー */
+async function startWeak(n) {
+  $('#app').innerHTML = '<div class="card"><div class="muted">問題データを読んでいます…</div></div>';
+  await loadAll(false);
+  const keys = M.pickWeak(stats(), n, M.rng('w|' + Date.now()), existsKey);
+  if (!keys.length) { go('home'); return toast('まだ（80%以下）の問題はありません'); }
+  V.run = { kind: 'weak', no: 0, items: keys.map(k => { const i = k.indexOf(':'); return [k.slice(0, i), k.slice(i + 1), {}]; }), idx: 0, prac: false, res: [] };
+  V.view = 'q'; renderQ(); window.scrollTo(0, 0);
+}
+/* まちがえた問題にもう一度（練習・記録しない） */
+function startPrac(items, back) {
+  V.run = { kind: 'prac', no: 0, items, idx: 0, prac: true, res: [], back };
+  V.view = 'q'; renderQ(); window.scrollTo(0, 0);
+}
+
+/* ---------- 1問の画面 ---------- */
+function curItem() { const run = V.run; return run && run.items[run.idx] || null; }
+function makeQ() {
+  const run = V.run, it = curItem(); if (!it) return null;
+  const Q = { s: it[0], i: it[1], meta: it[2] || {}, it: item(it[0], it[1]), idx: run.idx, no: run.no, hinted: false, revealed: false, eid: null, pct: null, built: [], chosen: 0 };
+  if (!Q.it) return Q;
+  if (Q.s === 'v') prepVocab(Q);
+  return Q;
+}
+function warmNext() {
+  const run = V.run; if (!run) return;
+  const list = [];
+  for (let k = run.idx; k < Math.min(run.items.length, run.idx + 2); k++) { const it = run.items[k], x = item(it[0], it[1]); if (x) { const src = ansAudio(it[0], x, it[2] || {}); if (src) list.push(src); } }
+  if (list.length) AudioWarm.warm(list);
+}
+function renderQ() {
+  const run = V.run; if (!run) return go('home');
+  if (run.idx >= run.items.length) return finishRun();
+  const Q = V.q = makeQ();
+  if (!Q.it) { /* データに無い問題（サイトで消えた等）は飛ばす */ run.idx++; return renderQ(); }
+  warmNext();
+  const total = run.items.length, isRev = !!(Q.meta && Q.meta.r);
+  const label = run.kind === 'round' ? roundTitle(run.no) : run.kind === 'weak' ? '🏆 定着率を上げる' : '🔁 もう一度（練習・記録しない）';
+  let h = '<div class="topbar"><span>' + esc(label) + '　' + (run.idx + 1) + ' / ' + total + '</span><button onclick="quitRun()">' + (run.kind === 'round' ? 'やめる（続きはホームから）' : 'やめる') + '</button></div>'
+    + '<div class="bar"><i style="width:' + Math.round(run.idx / total * 100) + '%"></i></div>'
+    + '<div class="card"><div class="q-site"><span class="chip s-' + Q.s + '">' + SITE_ICON[Q.s] + ' ' + esc(SITE_NAME[Q.s]) + '</span>' + (run.kind === 'round' ? '<span class="chip ' + (isRev ? 'rev">復習' : 'new">新規') + '</span>' : '') + statChip(Q) + '</div>'
+    + '<div id="qBody">' + R[Q.s].ask(Q) + '</div><div id="qAns"></div></div>';
+  $('#app').innerHTML = h;
+  if (R[Q.s].bind) R[Q.s].bind(Q);
+  const first = document.querySelector('.ci, .q-stem input, textarea'); if (first && window.innerWidth > 600) first.focus();
+}
+function statChip(Q) { const s = stats()[M.key(Q.s, Q.i)]; if (!s || !s.n) return '<span class="chip">🆕 はじめて</span>'; return '<span class="chip">🔢 ' + s.n + '回　正答率 ' + M.pctAdj(s.ok, s.n) + '%</span>'; }
+/* 提出＝答えを見せる。selfOnly（Gimmy・DET・表現メモ・空欄）なら自己採点。一致したらその場で①、ヒントを見ていたら② */
+function submitQ(selfOnly) {
+  const Q = V.q; if (!Q || Q.revealed) return;
+  const r = selfOnly ? { empty: true, match: false, yours: '', selfOnly: true } : (R[Q.s].check ? R[Q.s].check(Q) : { empty: true, match: false });
+  if (Q.s === 'd') { const c = R_d.check(Q); r.yours = c.yours; r.empty = c.empty; r.selfOnly = true; }
+  reveal(r);
+}
+function reveal(r) {
+  const Q = V.q; if (!Q || Q.revealed) return;
+  Q.revealed = true; Q.r = r;
+  const body = $('#qBody'), ansEl = $('#qAns');
+  if (Q.s === 'v' && Q.kind === 'fib') document.querySelectorAll('.ci').forEach(c => { c.disabled = true; });
+  if (Q.s === 'g' || Q.s === 'p' || Q.s === 'd') body.querySelectorAll('.next-row, .hint-line, .hint-menu, .diff-legend, #hintBox, #detH, textarea').forEach(e => { if (e.tagName === 'TEXTAREA') { e.readOnly = true; } else e.classList.add('hidden'); });
+  else body.querySelectorAll('.next-row').forEach(e => e.classList.add('hidden'));
+  if (Q.s === 'g') body.innerHTML = '<div class="g-ja">' + esc(Q.it.ja) + '</div>';
+  if (Q.s === 'p') body.innerHTML = '<div class="test-ja">' + esc(Q.it.ja) + '</div>' + (Q.it.scene ? '<div class="test-scene">🎬 場面：' + esc(Q.it.scene) + '</div>' : '');
+  if (Q.s === 'd') body.innerHTML = '';
+  let h = R[Q.s].ans(Q, r);
+  if (r.match || (Q.s === 'v' && Q.kind === 'e2j')) {
+    /* 自動で決まる（一致＝①・4択のちがい＝③）。ヒントを見ていたら② */
+    const pct = r.match ? (Q.hinted ? PCT[2] : 100) : 0;
+    record(pct);
+    h += '<div class="auto ' + (M.okOf(pct) ? 'ok' : 'ng') + '">' + (r.match ? (Q.hinted ? '正解と一致しました（ヒントを見たので ② 惜しい＝×）' : '正解と一致しました（① ○）') : 'ちがいました（③ ×）') + '</div>' + afterHtml(Q);
+  } else {
+    const q = Q.s === 'd' ? R_d.rateQ(Q) : Q.s === 'g' ? '答えを見る前に、英語を声に出して言えましたか？' : Q.s === 'p' ? '最初に、答えを見る前に言えたのは？' : Q.s === 'n' ? 'この問題で問われている文法を、答えを見る前に自分で再現できましたか？' : '模範解答とは一致しません。答えを見る前の自分の答えは？';
+    h += gradeHtml('gradeQ', { site: Q.s === 'd' ? 'd' + detMode() : Q.s, q, hint: Q.hinted, ref: Q.s === 'v' && Q.kind === 'fib' && !r.empty ? 'つづりの小さなちがいは②、同じ意味の別の正しい語なら①にできます。' : '' });
+  }
+  if (Q.extraHtml) h += Q.extraHtml;   /* Nextstage の選択肢の意味・整理表・解説は採点ボタンのあと */
+  ansEl.innerHTML = h;
+  if (autoSpeak() && Q.s !== 'd') { const a = ansAudio(Q.s, Q.it, Q.meta); if (a) play(a); }
+  window.scrollTo({ top: ansEl.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' });
+}
+/* 自己採点（①②③）。この瞬間に記録が確定 */
+function gradeQ(pct) {
+  const Q = V.q; if (!Q || !Q.revealed) return;
+  if (Q.hinted) pct = Math.min(pct, PCT[2]);
+  if (Q.eid) return regrade(pct);
+  record(pct);
+  const box = $('#qAns .rv-grade'); if (box) box.outerHTML = '<div class="judge ' + (M.okOf(pct) ? 'ok' : 'ng') + '">' + gradeLabel(M.gradeOf(pct)) + '</div>' + afterHtml(Q);
+}
+function record(pct) {
+  const Q = V.q, run = V.run; if (!Q) return;
+  Q.pct = pct;
+  if (run.prac) { run.res.push({ s: Q.s, i: Q.i, ok: M.okOf(pct), pct }); return; }
+  Q.eid = M.newEid();
+  M.putAnswer(ST, Q.eid, { r: run.kind === 'round' ? run.no : 0, s: Q.s, i: Q.i, p: pct, t: Date.now() });
+  save();
+  run.res.push({ s: Q.s, i: Q.i, ok: M.okOf(pct), pct });
+  if (window.SNSGate) try { SNSGate.count(); } catch (e) {}   /* SNSゲート：答え合わせ1問ぶん（6サイト共通の問数） */
+  if (!(run.kind === 'round' && markDoneIfFinished(run.no))) schedulePush();
+}
+function regrade(pct) {
+  const Q = V.q; if (!Q || !Q.eid) return;
+  if (Q.hinted) pct = Math.min(pct, PCT[2]);
+  M.putAnswer(ST, Q.eid, { r: V.run.kind === 'round' ? V.run.no : 0, s: Q.s, i: Q.i, p: pct, u: Date.now() });
+  Q.pct = pct; save(); schedulePush();
+  const r = V.run.res[V.run.res.length - 1]; if (r && r.i === Q.i) { r.ok = M.okOf(pct); r.pct = pct; }
+  const j = $('#qAns .judge'); if (j) { j.className = 'judge ' + (M.okOf(pct) ? 'ok' : 'ng'); j.textContent = gradeLabel(M.gradeOf(pct)); }
+  const a = $('#qAns .auto'); if (a) { a.className = 'auto ' + (M.okOf(pct) ? 'ok' : 'ng'); a.textContent = '採点を直しました：' + gradeLabel(M.gradeOf(pct)); }
+  document.querySelectorAll('#qAns .rv-g').forEach(b => b.classList.toggle('rv-on', b.classList.contains('rv-g' + M.gradeOf(pct))));
+  toast('採点を直しました（回数は増えません）');
+}
+function afterHtml(Q) {
+  const run = V.run, last = run.idx + 1 >= run.items.length;
+  return '<div class="next-row"><button class="pri" onclick="nextQ()">' + (last ? '結果を見る →' : '次へ →') + '</button><button onclick="pracAgain()">🔁 もう一度（練習・記録しない）</button></div>'
+    + (run.prac ? '<div class="note">練習なので記録は変わりません。</div>' : (Q.s === 'v' && Q.kind === 'e2j') ? '' : '<details class="fold"><summary>採点を直す（押し間違い・別の正しい答えだったとき）</summary>' + gradeHtml('regrade', { site: Q.s === 'd' ? 'd' + detMode() : Q.s, sel: Q.pct, fix: true, hint: Q.hinted }) + '</details>');
+}
+function nextQ() {
+  const run = V.run; if (!run) return;
+  stopAud();
+  run.idx++;
+  if (run.kind === 'round') nextUnanswered();
+  if (run.idx >= run.items.length) return finishRun();
+  renderQ(); window.scrollTo(0, 0);
+}
+/* いまの1問をもう一度（練習・記録しない）。終わったら、いまの回の続きへ戻る */
+function pracAgain() {
+  const run = V.run, it = curItem(); if (!it) return;
+  const back = { run, idx: run.idx };
+  stopAud();
+  V.run = { kind: 'prac', no: 0, items: [[it[0], it[1], Object.assign({}, it[2] || {}, { r: 0 })]], idx: 0, prac: true, res: [], back, one: true };
+  renderQ(); window.scrollTo(0, 0);
+}
+function hasDraft() {
+  const Q = V.q; if (!Q || Q.revealed) return false;
+  if (Array.from(document.querySelectorAll('#qBody input, #qBody textarea')).some(el => (el.value || '').trim())) return true;
+  return !!(Q.built && Q.built.length) || !!Q.chosen;
+}
+function quitRun() {
+  const run = V.run; if (!run) return go('home');
+  if (hasDraft() && !confirm('書きかけの答えは消えます。やめますか？')) return;
+  if (run.kind === 'round') { flush(); go('home'); return toast('ここまでの分は記録ずみです。続きはホームから。'); }
+  if (run.back) return backFromPrac();
+  go('home');
+}
+function backFromPrac() {
+  const b = V.run && V.run.back; stopAud();
+  if (!b) return go('home');
+  V.run = b.run; V.run.idx = b.idx;
+  if (b.result) { V.view = 'result'; return renderResult(); }   /* 結果画面からの練習 → もとの結果へ */
+  if (V.run.kind === 'round') nextUnanswered();
+  V.view = 'q'; renderQ(); window.scrollTo(0, 0);
+}
+function finishRun() {
+  const run = V.run; stopAud();
+  if (run.one && run.back) { /* 1問だけの練習 → 元の問題の次へ */ const b = run.back; V.run = b.run; V.run.idx = b.idx + 1; if (V.run.kind === 'round') nextUnanswered(); V.view = 'q'; if (V.run.idx >= V.run.items.length) return finishRun(); renderQ(); window.scrollTo(0, 0); return; }
+  if (run.kind === 'round') {
+    if (!markDoneIfFinished(run.no)) {
+      /* 読めなかったサイトの問題が残っている＝回はまだ終わらない（ここまでの分は記録ずみ） */
+      flush();
+      const left = M.roundLeft(ST, run.no, EX), miss = SITES.filter(siteStale);
+      V.view = 'msg'; V.run = null; V.q = null;
+      $('#app').innerHTML = '<div class="card"><h2>残り ' + left + '問は、まだ出せません</h2><div class="muted">' + (miss.length ? esc(miss.map(s => SITE_NAME[s]).join('・')) + ' の問題データが読めなかった（または電波がなく古い写しで動いている）ためです。' : '問題データが読めなかったためです。') + '電波のあるところで、もう一度読み込んでから続けてください。ここまでの分は記録ずみです。</div><div class="next-row"><button class="pri" onclick="loadAll(true).then(resumeRound)">もう一度読み込んで続ける</button><button onclick="go(\'home\')">ホームへ</button></div></div>';
+      window.scrollTo(0, 0); return;
+    }
+    pushDone();
+  }
+  V.view = 'result'; renderResult(); window.scrollTo(0, 0);
+}
+
+/* ---------- 結果 ---------- */
+function renderResult() {
+  const run = V.run; if (!run) return go('home');
+  let res = run.res;
+  if (run.kind === 'round') { const a = M.roundAnswers(ST, run.no); res = run.items.map((it, i) => a[i] ? { s: it[0], i: it[1], ok: !!a[i].ok, pct: a[i].p } : null).filter(Boolean); }
+  const ok = res.filter(x => x.ok).length, ng = res.length - ok;
+  const by = {}; SITES.forEach(s => { by[s] = { ok: 0, n: 0 }; }); res.forEach(x => { by[x.s].n++; if (x.ok) by[x.s].ok++; });
+  const wrong = res.filter(x => !x.ok).map(x => [x.s, x.i, { r: 0 }]);
+  const title = run.kind === 'round' ? roundTitle(run.no) + ' おわり' : run.kind === 'weak' ? '🏆 定着率を上げる おわり' : '🔁 練習 おわり';
+  let h = '<div class="card" style="text-align:center"><div style="font-size:19px;font-weight:700">' + esc(title) + '</div><div class="grid2" style="margin-top:10px"><div class="stat"><b style="color:var(--ok)">' + ok + '</b><span>○</span></div><div class="stat"><b style="color:var(--ng)">' + ng + '</b><span>×（②③）</span></div></div>'
+    + (run.prac ? '<div class="muted" style="margin-top:8px">練習なので記録は変わりません</div>' : '<div class="muted" style="margin-top:8px">' + res.length + '問を記録しました' + (run.kind === 'round' && M.nextKind(ST) === 'am' ? '　次の朝は、×の' + ng + '問を全部復習します' : '') + '</div>') + '</div>';
+  h += '<div class="card"><ul class="rounds" style="padding:0;margin:0">' + SITES.filter(s => by[s].n).map(s => '<li><span class="chip s-' + s + '">' + SITE_ICON[s] + ' ' + esc(SITE_NAME[s]) + '</span><span class="right"><span class="ok">○' + by[s].ok + '</span>　<span class="ng">×' + (by[s].n - by[s].ok) + '</span></span></li>').join('') + '</ul></div>';
+  const toRes = run.back && run.back.result;
+  if (run.kind === 'round' && M.roundDone(ST, run.no)) {
+    const nk = M.nextKind(ST), nn = M.currentNo(ST) + 1;
+    h += '<div class="card"><div style="margin-bottom:6px;font-weight:700">次は 第' + nn + '回（' + kindName(nk) + '）</div><div class="muted">' + (nk === 'pm' ? '夜＝復習25問（正答率の低い順）＋新規75問。' : '朝＝直前の夜で×だった問題を全部＋○から正答率の低い順＋新規。') + '朝・夜は順番の名前で、時刻では分けません。いつでも始められます（あとでホームからでも）。</div>'
+      + '<div style="margin-top:10px"><button class="pri big" onclick="startRound()">第' + nn + '回（' + kindName(nk) + '）を始める</button></div></div>';
+  }
+  h += '<div class="next-row">' + (wrong.length && !run.prac ? '<button class="pri" onclick="pracWrong()">🔁 まちがえた' + wrong.length + '問にもう一度（練習・記録しない）</button>' : '') + (toRes ? '<button onclick="backFromPrac()">もとの結果に戻る</button>' : '') + '<button class="' + (wrong.length && !run.prac ? '' : 'pri') + '" onclick="go(\'home\')">ホームへ</button></div>';
+  V.wrong = wrong;
+  $('#app').innerHTML = h;
+}
+function pracWrong() { const run = V.run; startPrac(V.wrong || [], { run, idx: run.idx, result: true }); }
+
+/* ================= 起動 ================= */
+function init() {
+  load();
+  M.compact(ST, Date.now());
+  save();
+  V.view = 'home'; render();
+  loadAll(false).then(() => { if (V.view === 'home') render(); });
+  if (sid()) pull().then(ch => { if (ch) onRemoteChange(); schedulePush(300); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { flush(); pushDone(); }
+    else if (sid() && Date.now() - SY.lastOk > 20000) pull().then(ch => { if (ch) onRemoteChange(); });
+  });
+  window.addEventListener('pagehide', () => { flush(); });
+  /* 同じ端末のほかのタブが保存したら合流する（上書きで答えを消さない）。中身が変わったときだけ保存＝行ったり来たりしない */
+  window.addEventListener('storage', e => {
+    if (e.key !== KEY || !e.newValue) return;
+    try {
+      const v = JSON.parse(e.newValue); if (!v || v.v !== 1) return;
+      const before = JSON.stringify(ST); ST = M.merge(ST, v);
+      if (JSON.stringify(ST) !== before) { save(); syncRunToState(); }
+    } catch (err) {}
+  });
+}
+window.addEventListener('DOMContentLoaded', init);
+/* SNSGATE:JS:BEGIN */
+/* SNSゲート（5サイト共通）。正本は .claude/skills_assets/sns-gate/gate.js → inject.py で配る。
+   どのサイトでも答え合わせ1問ごとに SNSGate.count() を呼ぶ。30問ごとに1回ぶんたまり、
+   使うときにアプリを1つ選ぶと、そのアプリの分数（既定 YouTube 30分・X 5分・Instagram 5分）だけ開く。
+   開けるのは1アプリにつき1日 MAX_DAY 回まで（日本時間の0時で戻る。used_<アプリ> と usedDay に記録）。
+   解除時刻はアプリごとに reviewLists/{合言葉}__sns_gate の until_<アプリ> へ書き、
+   iPhoneのショートカット（アプリごとに1本）がそれを読んで、開かせるか日替わり学習ページへ飛ばすかを決める。
+   問数は Firestore の increment で足すので、どのサイト・どの端末で解いても1か所に合流する。
+   2026-11-24〜 たまった問数・使える回数はその日かぎり（日本時間0時に0へ戻る）。
+   問数は日付つきの項目 nd_YYYYMMDD に数えるので、日付が変わると自動で0から数え直しになる。 */
+(function (G) {
+  if (G.SNSGate) return;
+  var CFG = {
+    apiKey: 'AIzaSyASWojYpZ3KJBYG9V30Y4BmplUFORYOelw',
+    authDomain: 'ai-english-review.firebaseapp.com',
+    projectId: 'ai-english-review',
+    storageBucket: 'ai-english-review.firebasestorage.app',
+    messagingSenderId: '146537476580',
+    appId: '1:146537476580:web:4ef3dfdf9c0969f25b17f1'
+  };
+  var MAX_DAY = 3;
+  var N = 30, CK = 'sns_gate_cache2', PK = 'sns_gate_pend';   /* PK = まだクラウドへ送れていない問数 */
+  var DAILY = 'https://andou0902haruka-code.github.io/ai-english-test/daily/';
+  var APPS = [
+    { k: 'youtube', nm: 'YouTube', url: 'youtube://', web: 'https://www.youtube.com/', min: 30 },
+    { k: 'x', nm: 'X', url: 'twitter://', web: 'https://x.com/', min: 5 },
+    { k: 'instagram', nm: 'Instagram', url: 'instagram://', web: 'https://www.instagram.com/', min: 5 }
+  ];
+  /* iPhone はアプリを開く。Mac などはブラウザで開く（Chrome拡張「SNSゲート」が時間を見張る） */
+  var MOBILE = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/.test(navigator.userAgent || '');
+  var FB = 'https://www.gstatic.com/firebasejs/10.14.1/';
+  var st = load(), ref = null, db = null, pend = loadPend(), subs = [], lastHave = null;
+
+  function blank() {
+    var s = { n: 0, nDay: today(), u: {}, mins: {}, used: {}, usedDay: '' };
+    APPS.forEach(function (a) { s.u[a.k] = 0; s.mins[a.k] = a.min; s.used[a.k] = 0; });
+    return s;
+  }
+  function load() {
+    var s = blank();
+    try {
+      var v = JSON.parse(localStorage.getItem(CK));
+      if (v && typeof v === 'object') {
+        s.n = v.nDay === today() ? Math.max(0, v.n | 0) : 0;   /* 前の日の問数は持ち越さない */
+        APPS.forEach(function (a) {
+          if (v.u && v.u[a.k]) s.u[a.k] = +v.u[a.k] || 0;
+          if (v.mins && v.mins[a.k] > 0) s.mins[a.k] = v.mins[a.k] | 0;
+          if (v.used && v.used[a.k] > 0) s.used[a.k] = v.used[a.k] | 0;
+        });
+        s.usedDay = v.usedDay || '';
+      }
+    } catch (e) {}
+    return s;
+  }
+  /* まだ送れていない問数は解いた日と組で持つ（{d:日付, k:問数}）。日付が変わったら捨てる */
+  function loadPend() {
+    try {
+      var v = JSON.parse(localStorage.getItem(PK));
+      return (v && typeof v === 'object' && v.d === today()) ? Math.max(0, v.k | 0) : 0;
+    } catch (e) { return 0; }
+  }
+  function savePend() { try { localStorage.setItem(PK, JSON.stringify({ d: today(), k: pend })); } catch (e) {} }
+  function nField(day) { return 'nd_' + String(day || today()).replace(/-/g, ''); }   /* その日の問数を数える項目 */
+  /* 日付が変わっていたら、今日の問数を0から数え直す */
+  function rollDay() {
+    var d = today();
+    if (st.nDay === d) return false;
+    st.n = 0; st.nDay = d; pend = 0; savePend(); save();
+    return true;
+  }
+  function save() { try { localStorage.setItem(CK, JSON.stringify(st)); } catch (e) {} }
+  function sid() {
+    var v = null;
+    try { v = localStorage.getItem('aien_sync_id'); } catch (e) { return null; }
+    return (v && v !== '__none__') ? v : null;
+  }
+  function iso(ms) {   /* ショートカットの「入力から日付を取得」が読めるよう +09:00 つきにする */
+    return new Date(ms + 9 * 3600000).toISOString().slice(0, 19) + '+09:00';
+  }
+  function today() { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }   /* 日本時間の日付 */
+  function usedToday(k) { return st.usedDay === today() ? (st.used[k] | 0) : 0; }
+  function leftToday(k) { return Math.max(0, MAX_DAY - usedToday(k)); }
+  function app(k) { for (var i = 0; i < APPS.length; i++) if (APPS[i].k === k) return APPS[i]; return null; }
+  function cur() { return st.nDay === today() ? st.n : 0; }
+  function unlocks() { return Math.floor(cur() / N); }
+  function part() { return cur() % N; }
+  function leftMin(k) {
+    if (!k) return Math.max.apply(null, APPS.map(function (a) { return leftMin(a.k); }));
+    return Math.max(0, Math.ceil(((st.u[k] || 0) - Date.now()) / 60000));
+  }
+  function minsOf(k) { return st.mins[k] || (app(k) || {}).min || 5; }
+  function notify() {
+    var have = unlocks();
+    if (lastHave !== null && have > lastHave) toast('📵 ' + N + '問たまりました！ SNSを1つ開けます');
+    lastHave = have;
+    subs.forEach(function (f) { try { f(st); } catch (e) {} });
+    badge();
+    if (typeof document !== 'undefined' && document.getElementById && document.getElementById('sg-mask')) panel();
+  }
+  function stamp() { return G.firebase.firestore.FieldValue.serverTimestamp(); }
+
+  /* ---- クラウド ---- */
+  function script(src) {
+    return new Promise(function (ok, ng) {
+      var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ng;
+      document.head.appendChild(s);
+    });
+  }
+  function ensureFirebase() {
+    if (G.firebase && G.firebase.firestore) return Promise.resolve();
+    var p = G.firebase ? Promise.resolve() : script(FB + 'firebase-app-compat.js');
+    return p.then(function () { return G.firebase.firestore ? null : script(FB + 'firebase-firestore-compat.js'); });
+  }
+  function connect() {
+    var id = sid();
+    if (!id || typeof document === 'undefined') return;
+    ensureFirebase().then(function () {
+      var fb = G.firebase, a = null;
+      (fb.apps || []).forEach(function (x) { if (x.name === 'snsgate') a = x; });
+      a = a || fb.initializeApp(CFG, 'snsgate');
+      db = a.firestore();
+      ref = db.collection('reviewLists').doc(id + '__sns_gate');
+      ref.onSnapshot(function (s) {
+        var d = s.exists ? s.data() : {};
+        /* ショートカットが読みにいく先（until_<アプリ>）を先に作っておく（無いと判定できない） */
+        var miss = {};
+        APPS.forEach(function (x) { if (!d['until_' + x.k]) { miss['until_' + x.k] = iso(0); miss['untilMs_' + x.k] = 0; } });
+        if (Object.keys(miss).length) { miss.updatedAt = stamp(); ref.set(miss, { merge: true }); }
+        if (!s.exists) return;
+        rollDay();
+        st.n = Math.max(0, d[nField()] | 0) + pend;   /* 今日の問数だけ。pend = まだ送れていないぶん */
+        st.nDay = today();
+        APPS.forEach(function (x) {
+          st.u[x.k] = +d['untilMs_' + x.k] || 0;
+          if (d['mins_' + x.k] > 0) st.mins[x.k] = d['mins_' + x.k] | 0;
+          st.used[x.k] = d['used_' + x.k] | 0;
+        });
+        st.usedDay = d.usedDay || '';
+        save(); notify();
+      }, function (e) { console.warn('SNSゲートの同期に失敗しました', e); });
+      if (pend) flush();
+    }).catch(function (e) { console.warn('SNSゲート: Firebaseを読み込めませんでした', e); });
+  }
+  function flush() {
+    if (!ref || !pend) return;
+    var k = pend, day = today(), w = { updatedAt: stamp() }; pend = 0; savePend();
+    w[nField(day)] = G.firebase.firestore.FieldValue.increment(k);
+    ref.set(w, { merge: true })
+      .catch(function (e) { if (today() === day) { pend += k; savePend(); } console.warn('SNSゲートの送信に失敗しました', e); });
+  }
+
+  /* ---- 外から呼ぶもの ---- */
+  function count() {
+    rollDay();
+    st.n++; save(); pend++; savePend();
+    try { flush(); notify(); } catch (e) {}
+  }
+  /* 1回ぶん（N問）を使って、選んだアプリだけを分数ぶん開く */
+  function useApp(k) {
+    var a = app(k);
+    if (!a) return Promise.resolve(false);
+    if (!leftToday(k)) { alert(a.nm + ' は今日はもう ' + MAX_DAY + '回 開けました。明日（0時）まで待ちましょう。'); return Promise.resolve(false); }
+    if (unlocks() < 1) { alert('あと ' + (N - part()) + '問 解くと使えます。'); return Promise.resolve(false); }
+    if (!ref) { alert('ゲートを使うには合言葉の共有をONにしてください。\nショートカットがクラウドの記録を読みにいくためです。'); return Promise.resolve(false); }
+    var mins = minsOf(k);
+    if (!confirm(N + '問ぶん（1回）を使って、' + a.nm + ' を ' + mins + '分 開けます。\n（今日 ' + a.nm + ' を開けるのは、あと ' + leftToday(k) + '回）')) return Promise.resolve(false);
+    flush();
+    /* 答えた直後に押しても足りなくならないよう、まだ届いていない問数の送信を待ってから数える */
+    var wait = db.waitForPendingWrites ? Promise.race([db.waitForPendingWrites(), new Promise(function (r) { setTimeout(r, 8000); })]) : Promise.resolve();
+    var tries = 0;
+    function attempt() { return db.runTransaction(function (tx) {
+      return tx.get(ref).then(function (s) {
+        var d = s.exists ? s.data() : {}, day = today(), nf = nField(day), n = d[nf] | 0;
+        var w = { updatedAt: stamp(), usedDay: day };
+        /* 前の日までの問数（旧版の n も）は使えないので消しておく */
+        Object.keys(d).forEach(function (f) { if ((f === 'n' || /^nd_\d{8}$/.test(f)) && f !== nf) w[f] = G.firebase.firestore.FieldValue.delete(); });
+        if (d.usedDay !== day) APPS.forEach(function (x) { w['used_' + x.k] = 0; });   /* 日付が変わったら回数を戻す */
+        var used = d.usedDay === day ? (d['used_' + k] | 0) : 0;
+        if (used >= MAX_DAY) throw new Error('limit');
+        if (n < N) throw new Error('short');
+        var until = Math.max(Date.now(), +d['untilMs_' + k] || 0) + mins * 60000;   /* 残りがあれば足し算 */
+        w[nf] = n - N; w['used_' + k] = used + 1;
+        w['until_' + k] = iso(until); w['untilMs_' + k] = until;
+        tx.set(ref, w, { merge: true });
+        return { n: n - N, until: until, used: used + 1, day: day, reset: d.usedDay !== day };
+      });
+    }).catch(function (e) {   /* 送ったばかりの問数がまだ数えられていないときは、少し待って数え直す */
+      if (e && e.message === 'short' && ++tries < 4) return new Promise(function (r) { setTimeout(r, 1500); }).then(attempt);
+      throw e;
+    }); }
+    return wait.then(attempt).then(function (r) {
+      if (r.reset) APPS.forEach(function (x) { st.used[x.k] = 0; });
+      rollDay();
+      st.n = r.n + pend; st.nDay = r.day; st.u[k] = r.until; st.used[k] = r.used; st.usedDay = r.day;
+      save(); notify(); return true;
+    })
+      .catch(function (e) {
+        if (e && e.message === 'limit') { alert(a.nm + ' は今日はもう ' + MAX_DAY + '回 開けました（別の端末で使った可能性があります）。'); return false; }
+        alert(e && e.message === 'short' ? '問数が足りませんでした（別の端末で使った可能性があります）。'
+                                         : '送信できませんでした。通信状況を確かめてからもう一度押してください。');
+        return false;
+      });
+  }
+  function editMins() {
+    var next = {};
+    for (var i = 0; i < APPS.length; i++) {
+      var a = APPS[i];
+      var v = prompt(a.nm + ' を1回で何分開けますか？（1〜180）', String(minsOf(a.k)));
+      if (v === null) return;
+      var m = parseInt(v, 10);
+      if (!(m >= 1 && m <= 180)) { alert('1〜180の数字で入れてください。'); return; }
+      next[a.k] = m;
+    }
+    var w = { updatedAt: null };
+    APPS.forEach(function (a) { st.mins[a.k] = next[a.k]; w['mins_' + a.k] = next[a.k]; });
+    save(); notify();
+    if (ref) { w.updatedAt = stamp(); ref.set(w, { merge: true }); }
+  }
+  function setSyncId() {
+    var cur = sid() || '';
+    var input = prompt('ほかのサイト・端末と問数を共有する合言葉を入力してください（全部同じ言葉にします）。\n共有をやめる場合は空欄のままOKしてください。', cur);
+    if (input === null) return;
+    try { localStorage.setItem('aien_sync_id', input.trim() ? input.trim() : '__none__'); } catch (e) {}
+    location.reload();
+  }
+  function apiUrl() {
+    var id = sid();
+    if (!id) return '';
+    return 'https://firestore.googleapis.com/v1/projects/' + CFG.projectId + '/databases/(default)/documents/reviewLists/'
+      + encodeURIComponent(id + '__sns_gate') + '?key=' + CFG.apiKey;
+  }
+  function copyUrl() {
+    var u = apiUrl();
+    if (!u) { alert('先に合言葉の共有をONにしてください。'); return; }
+    var done = function () { alert('コピーしました。ショートカットの「URLの内容を取得」に貼ってください。'); };
+    if (G.navigator && navigator.clipboard) navigator.clipboard.writeText(u).then(done, function () { prompt('このURLをコピーしてください', u); });
+    else prompt('このURLをコピーしてください', u);
+  }
+  function hhmm(ms) { return new Date(ms).toTimeString().slice(0, 5); }
+  /* アプリごとの行（この札の板と、日替わり学習ページのカードで共用） */
+  function appsHtml() {
+    var have = unlocks();
+    return '<div class="sg-apps">' + APPS.map(function (a) {
+      var left = leftMin(a.k), m = minsOf(a.k), rest = leftToday(a.k);
+      return '<div class="sg-app-row' + (left ? ' on' : '') + '">'
+        + '<div class="sg-app-nm"><b>' + a.nm + ' <small>今日 ' + usedToday(a.k) + '/' + MAX_DAY + '回</small></b><span>'
+        + (left ? '🔓 あと' + left + '分（' + hhmm(st.u[a.k]) + 'まで）' : (rest ? '🔒 1回で' + m + '分' : '🔒 今日はおしまい（0時に戻ります）')) + '</span></div>'
+        + (left ? '<a class="sg-mini open" href="' + (MOBILE ? a.url : a.web) + '"' + (MOBILE ? '' : ' target="_blank" rel="noopener"') + '>開く</a>' : '')
+        + (rest ? '<button class="sg-mini" onclick="SNSGate.useApp(\'' + a.k + '\')"' + (have ? '' : ' disabled') + '>'
+        + (left ? '+' + m + '分' : m + '分 使う') + '</button>' : '')
+        + '</div>';
+    }).join('') + '</div>'
+      + '<span class="sg-link" onclick="SNSGate.editMins()">⚙️ 分数を変える</span>';
+  }
+
+  /* ---- 画面（右下の小さな札＋開くと出る板）。日替わり学習ページは自前のカードがあるので札を出さない ---- */
+  var CSS = '.sg-badge{position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:9998;'
+    + 'background:#8a5cf6;color:#fff;border:none;border-radius:99px;padding:6px 11px;font:600 12px/1.2 system-ui,sans-serif;'
+    + 'box-shadow:0 2px 8px rgba(0,0,0,.2);opacity:.9;cursor:pointer}'
+    + '.sg-badge.full{background:#1fa971}'
+    + '.sg-mask{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:9999;display:flex;align-items:flex-end;justify-content:center}'
+    + '.sg-panel{background:#fff;color:#222;width:100%;max-width:480px;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));'
+    + 'font:14px/1.6 system-ui,sans-serif;max-height:90vh;overflow:auto}'
+    + '.sg-panel h3{margin:0 0 6px;font-size:16px}.sg-sub{color:#666;font-size:12.5px}'
+    + '.sg-bar{height:10px;background:#eef0f6;border-radius:6px;overflow:hidden;margin:8px 0}.sg-bar i{display:block;height:100%;background:#8a5cf6}'
+    + '.sg-row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}'
+    + '.sg-btn{flex:1;text-align:center;border-radius:10px;padding:9px 8px;font-weight:600;border:none;font-size:14px;cursor:pointer;background:#8a5cf6;color:#fff}'
+    + '.sg-btn.ghost{background:#f1f2f6;color:#555}.sg-link{color:#666;font-size:12px;text-decoration:underline;cursor:pointer;margin-top:8px;display:inline-block}'
+    + '.sg-warn{background:#fff4e5;border-radius:10px;padding:9px 11px;margin:0 0 8px;font-size:13px}'
+    + '.sg-apps{display:flex;flex-direction:column;gap:6px;margin:8px 0 2px}'
+    + '.sg-app-row{display:flex;align-items:center;gap:8px;border:1px solid #e6e8f0;border-radius:10px;padding:7px 9px}'
+    + '.sg-app-row.on{background:#eafaf2;border-color:#bfe8d3}'
+    + '.sg-app-nm{flex:1;display:flex;flex-direction:column;line-height:1.3}.sg-app-nm b{font-size:14px}.sg-app-nm small{font-weight:400;color:#888;font-size:11px;margin-left:4px}.sg-app-nm span{font-size:12px;color:#666}'
+    + '.sg-mini{border:none;border-radius:8px;padding:7px 10px;font-weight:600;font-size:13px;background:#8a5cf6;color:#fff;cursor:pointer;text-decoration:none;white-space:nowrap}'
+    + '.sg-mini[disabled]{opacity:.4;cursor:default}.sg-mini.open{background:#1fa971}'
+    + '.sg-toast{position:fixed;left:50%;bottom:calc(56px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1fa971;color:#fff;'
+    + 'padding:9px 14px;border-radius:10px;z-index:10000;font:600 13px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.2)}';
+  function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+  function css() {
+    if (typeof document === 'undefined' || !document.head || document.getElementById('sg-css')) return;
+    var s = el('style', null, CSS); s.id = 'sg-css'; document.head.appendChild(s);
+  }
+  function noBadge() { return !!G.SNS_GATE_NO_BADGE || typeof document === 'undefined' || !document.body; }
+  function badge() {
+    if (noBadge()) return;
+    var b = document.getElementById('sg-badge');
+    if (!b) { b = el('button', 'sg-badge'); b.id = 'sg-badge'; b.onclick = panel; document.body.appendChild(b); }
+    var open = APPS.filter(function (a) { return leftMin(a.k); }), have = unlocks();
+    b.textContent = (sid() ? '' : '⚠ ')
+      + (open.length ? '🔓 ' + open.map(function (a) { return a.nm + ' ' + leftMin(a.k) + '分'; }).join('・')
+                     : (have ? '📵 使える×' + have : '📵 ' + part() + '/' + N));
+    b.classList.toggle('full', !!(open.length || have));
+  }
+  function panel() {
+    var old = document.getElementById('sg-mask'); if (old) old.remove();
+    var have = unlocks(), p = part();
+    var m = el('div', 'sg-mask'); m.id = 'sg-mask';
+    m.onclick = function (e) { if (e.target === m) m.remove(); };
+    m.innerHTML = '<div class="sg-panel">'
+      + '<h3>📵 SNSゲート</h3>'
+      + (sid() ? '' : '<div class="sg-warn">⚠ このページは合言葉の共有がOFFです。ここで解いた問数がほかのサイトに足されません。'
+        + '<button class="sg-btn" id="sg-sync" style="margin-top:6px;width:100%">合言葉を設定する</button></div>')
+      + '<div class="sg-sub">どのサイトでも ' + N + '問 答え合わせをするごとに1回ぶんたまり、アプリを1つ選んで開けます。使わなかった回数と問数は0時に0へ戻ります。</div>'
+      + '<div style="margin-top:8px">次の1回まで <b>' + p + ' / ' + N + '問</b>' + (have ? '（使えるのが <b>' + have + '回</b> たまっています）' : '') + '</div>'
+      + '<div class="sg-bar"><i style="width:' + (have ? 100 : Math.round(p / N * 100)) + '%"></i></div>'
+      + appsHtml()
+      + '<div class="sg-row">'
+      + '<button class="sg-btn' + (have ? ' ghost' : '') + '" id="sg-solve">問題を解く（あと ' + (N - p) + '問）</button>'
+      + '<button class="sg-btn ghost" id="sg-close" style="flex:0 0 auto">閉じる</button></div>'
+      + '<a class="sg-link" href="' + DAILY + '">日替わり学習ページのゲートで解く</a>'
+      + (sid() ? '　<span class="sg-link" id="sg-sync2">🔗 共有ON（' + sid().replace(/[<>&"]/g, '') + '）</span>' : '')
+      + '</div>';
+    document.body.appendChild(m);
+    document.getElementById('sg-close').onclick = function () { m.remove(); };
+    ['sg-sync', 'sg-sync2'].forEach(function (k) { var b = document.getElementById(k); if (b) b.onclick = setSyncId; });
+    document.getElementById('sg-solve').onclick = function () {
+      m.remove();
+      /* 各サイトが「問題を選ぶ場所」へ連れていく関数を SNS_GATE_START に置いている。無ければ日替わり学習ページへ */
+      if (typeof G.SNS_GATE_START === 'function') G.SNS_GATE_START();
+      else location.href = DAILY + '?gate=1';
+    };
+  }
+  function toast(msg) {
+    if (typeof document === 'undefined' || !document.body) return;
+    var t = el('div', 'sg-toast', msg); document.body.appendChild(t);
+    setTimeout(function () { t.remove(); }, 3500);
+  }
+
+  G.SNSGate = {
+    N: N, APPS: APPS, MAX_DAY: MAX_DAY, usedToday: usedToday, leftToday: leftToday, today: today,
+    count: count, useApp: useApp, editMins: editMins, unlocks: unlocks, part: part, leftMin: leftMin, minsOf: minsOf, iso: iso,
+    state: function () { return JSON.parse(JSON.stringify(st)); },
+    onChange: function (f) { subs.push(f); },
+    appsHtml: appsHtml, apiUrl: apiUrl, copyUrl: copyUrl, setSyncId: setSyncId,
+    pending: function () { return pend; }, panel: panel, connect: connect,
+    _set: function (v) { var b = blank(); b.n = v.n | 0; if (v.nDay) b.nDay = v.nDay; if (v.u) Object.assign(b.u, v.u); if (v.mins) Object.assign(b.mins, v.mins); if (v.used) Object.assign(b.used, v.used); b.usedDay = v.usedDay || ''; st = b; save(); lastHave = unlocks(); }   /* テスト用 */
+  };
+  lastHave = unlocks();
+  function start() {
+    try { css(); badge(); connect(); } catch (e) { console.warn('SNSゲートを起動できませんでした', e); }
+    /* 開いたまま0時をまたいだら、たまった回数を0に戻して表示し直す */
+    setInterval(function () { if (rollDay()) { lastHave = 0; notify(); } }, 60000);
+  }
+  if (typeof document !== 'undefined' && document.createElement) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
+/* SNSGATE:JS:END */
+</script>
+</body>
+</html>
