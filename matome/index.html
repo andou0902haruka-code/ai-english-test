@@ -80,10 +80,6 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
 .q-sent .cw{white-space:nowrap;font-weight:700;color:var(--v)}
 .q-sent .ci{font:inherit;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;padding:0 2px;margin:0 0 0 1px;border:none;border-bottom:2px solid var(--v);border-radius:4px 4px 0 0;background:rgba(44,122,123,.12);color:inherit;letter-spacing:1px}
 .q-sent .ci:focus{outline:2px solid var(--v);outline-offset:1px}
-.choices{display:flex;flex-direction:column;gap:8px;margin-top:14px}
-.choice{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:.95rem;text-align:left;line-height:1.55;width:100%}
-.choice.correct{background:var(--ok-bg);border-color:var(--ok);color:var(--ok);font-weight:600}
-.choice.wrong{background:var(--ng-bg);border-color:var(--ng);color:var(--ng)}
 .ans-line{font-size:1.15rem;font-weight:700;text-align:center;color:var(--v)}
 .diff-box{text-align:center;font-size:1.02rem;margin:8px 0;line-height:1.7;word-break:break-word}
 .diff-box .ok{color:var(--ok)} .diff-box .ng{color:var(--ng);text-decoration:line-through} .diff-box .miss{color:var(--ng);background:var(--ng-bg);border-radius:4px;padding:0 3px}
@@ -372,33 +368,6 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     return out.slice(0, k);
   };
 
-  /* 英単語の4択: 答えの語義を1つ選び、他の語から日本語が重ならない3つを選ぶ。 → { si, o:[[id, si], ...] } */
-  function normJa(s) { return String(s || '').replace(/[\s　、。，．()（）]/g, '').toLowerCase(); }
-  M.vocabChoices = function (w, pool, rng) {
-    var senses = (w.senses || []).filter(function (s) { return s && s.ja; });
-    var si = senses.length ? (w.senses || []).indexOf(senses[Math.floor(rng() * senses.length)]) : 0;
-    var ansJa = normJa(((w.senses || [])[si] || {}).ja);
-    var used = {}; used[ansJa] = 1;
-    var ansPos = String(((w.senses || [])[si] || {}).pos || ''), ansLen = ansJa.length;
-    var o = [], cand = M.shuffle(pool.filter(function (x) { return x && String(x.id) !== String(w.id); }), rng);
-    /* 誤答は、同じ品詞で意味の長さが近い（半分〜2倍・12字以内の差）ものを先に探し、足りなければ何でも（2026-12-10 使い手係：場違いな長い訳が混じると消去法で解けてしまう） */
-    var near = function (s) { var ja = normJa(s && s.ja); if (!ja) return false; var d = Math.abs(ja.length - ansLen); return d <= 12 && ja.length <= Math.max(6, ansLen * 2) && ja.length * 2 >= Math.min(ansLen, 20); };
-    var passes = [function (x, s) { return s && s.ja && String(s.pos || '') === ansPos && near(s); }, function (x, s) { return s && s.ja && near(s); }, function (x, s) { return true; }];
-    for (var p = 0; p < passes.length && o.length < 3; p++) {
-      for (var i = 0; i < cand.length && o.length < 3; i++) {
-        var x = cand[i], ss = x.senses || [];
-        if (!ss.length) continue;
-        var idxs = [];
-        for (var k = 0; k < ss.length; k++) if (passes[p](x, ss[k])) idxs.push(k);
-        if (!idxs.length) continue;
-        var js = idxs[Math.floor(rng() * idxs.length)], ja = normJa((ss[js] && ss[js].ja) || x.word);
-        if (!ja || used[ja]) continue;
-        used[ja] = 1; o.push([x.id, js]);
-      }
-    }
-    return { si: si, o: o };
-  };
-
   /* ---------- 回の組み立て ----------
      opt = {
        no, kind:'am'|'pm',
@@ -406,7 +375,7 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
        review: [{s,i,pct}],                  夜: このアプリで解いた全問題（サイトに今もあるもの）
        cands: { v:[{i,wk,cz}], g:[{i}], n:[{i,ch,no,sub}], d:[{i,g,tp}], p:[{i,wk,biz}] },  新規の候補（未解答・未削除）
        nsCh: 前の朝の章（夜の回のとき）,
-       rng, vocabPool: WORDS（4択の選択肢用）, wordOf(id)
+       rng, canCloze(id)（英単語の穴埋めを作れるか。無ければ cands.v の cz）
      }
      → { k, items:[[s,i,meta]...], rev, nsCh, plan:{rev, nw, got, short} } */
   function sortByPct(list, rng) {
@@ -450,20 +419,14 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     var got = 0;
     M.SITES.forEach(function (s) { picked[s].forEach(function (x) { items.push([s, String(x.i), {}]); got++; }); });
 
-    /* 英単語の形式: 単語の問題の中での並びで3の倍数目＝穴埋め（作れない語は4択）。4択の選択肢は種から決めて保存 */
+    /* 英単語の形式: 単語の問題の中での並びで3の倍数目＝穴埋め。それ以外（穴埋めを作れない語も）は「意味を思い出す」＝英単語を見て意味を思い出してから答えを見る・自己採点（2026-12-13 4択をやめた） */
     var vn = 0, czOf = {};
     (cands.v || []).forEach(function (x) { czOf[String(x.i)] = !!x.cz; });
-    items.forEach(function (it, idx) {
+    items.forEach(function (it) {
       if (it[0] !== 'v') return;
       vn++;
       var id = it[1], cz = opt.canCloze ? !!opt.canCloze(id) : !!czOf[id];
-      if (vn % 3 === 0 && cz) { it[2].f = 'fib'; return; }
-      it[2].f = 'e2j';
-      var w = opt.wordOf ? opt.wordOf(id) : null;
-      if (w && opt.vocabPool) {
-        var c = M.vocabChoices(w, opt.vocabPool, M.rng((opt.seed || '') + '|' + opt.no + '|' + idx));
-        it[2].si = c.si; it[2].o = c.o;
-      }
+      it[2].f = vn % 3 === 0 && cz ? 'fib' : 'recall';
     });
     items.forEach(function (it) { if (!Object.keys(it[2]).length) it.pop(); });
     return { k: kind, items: items, rev: review.length, nsCh: nsCh, plan: { rev: review.length, nw: nw, got: got, short: got < nw } };
@@ -1230,7 +1193,7 @@ function markTarget(sent, target) {
   const e = esc(sent); if (!target) return e;
   return e.replace(new RegExp('\\b(' + esc(target).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')\\b', 'i'), '<b>$1</b>');
 }
-/* 問題の形を決める（出題時に1回）。4択の選択肢は回を作ったときの保存（meta.o）から。無ければその場で作る */
+/* 問題の形を決める（出題時に1回）。穴埋め以外は「意味を思い出す」（2026-12-13 4択をやめた。前の版で組んだ回の f:'e2j' もこの形で出す） */
 function prepVocab(Q) {
   const w = Q.it, senses = w.senses || [], meta = Q.meta || {};
   if (meta.f === 'fib' && canCloze(w)) {
@@ -1239,14 +1202,10 @@ function prepVocab(Q) {
     Q.kind = 'fib'; Q.si = si; Q.answer = m[0]; Q.tok = clozeTokens(m[0]); Q.pre = s.ex.slice(0, m.index); Q.post = s.ex.slice(m.index + m[0].length); Q.sub = s.exJa || '';
     return;
   }
-  Q.kind = 'e2j';
-  const rng = M.rng('c|' + (Q.no || 0) + '|' + Q.idx + '|' + w.id);
-  let si = meta.si, o = meta.o;
-  if (si == null || !senses[si] || !(o && o.length >= 3)) { const c = M.vocabChoices(w, DT.d.v.list, rng); si = c.si; o = c.o; }
-  Q.si = si; Q.answer = (senses[si] || {}).ja || '';
-  const others = o.map(([id, js]) => { const x = item('v', id); return x ? (((x.senses || [])[js] || {}).ja || x.word) : null; }).filter(Boolean);
-  while (others.length < 3) { const c = M.vocabChoices(w, DT.d.v.list, rng); c.o.forEach(([id, js]) => { const x = item('v', id); const ja = x ? (((x.senses || [])[js] || {}).ja || x.word) : null; if (ja && others.indexOf(ja) < 0 && ja !== Q.answer && others.length < 3) others.push(ja); }); if (!c.o.length) break; }
-  Q.choices = M.shuffle([Q.answer].concat(others), rng);
+  /* 英単語を見て、意味を自分で思い出してから答えを見る（選択肢は出さない・英単語ノートの「意味を思い出す」と同じ） */
+  Q.kind = 'recall';
+  Q.si = Math.max(0, senses.findIndex(s => s && s.ja));
+  Q.answer = (senses[Q.si] || {}).ja || '';
 }
 const R_v = {
   ask(Q) {
@@ -1259,10 +1218,9 @@ const R_v = {
         + (Q.sub ? '<div id="clozeJa" style="margin-top:6px">' + (Q.hinted ? '<div class="q-sub" style="text-align:left">' + esc(Q.sub) + '</div>' : '<button type="button" class="btn-mini" onclick="vocabJa()">💡 日本語訳を表示（見ると②まで＝×）</button>') + '</div>' : '')
         + '<div class="next-row"><button class="pri" onclick="submitQ()">答え合わせ</button></div><div class="q-sub pre-note">空欄のままでも答え合わせできます（答えを見て自己採点）</div>';
     }
-    const s = (w.senses || [])[Q.si] || {};
     return '<div class="q-prompt">' + esc(w.word) + '</div><div style="text-align:center">' + spk(AUDIO.v(w), w.word) + '</div>'
-      + '<div class="q-sub">' + esc(s.pos ? '（' + s.pos + 'としての意味）' : '') + '</div>'
-      + '<div class="choices">' + Q.choices.map((c, i) => '<button class="choice" data-ci="' + i + '" onclick="vocabChoose(' + i + ')">' + esc(c) + '</button>').join('') + '</div>';
+      + '<div class="q-sub pre-note">まず意味を思い出してから、答えを表示</div>'
+      + '<div class="next-row" style="justify-content:center"><button class="pri" onclick="submitQ(true)">答えを表示</button></div>';
   },
   bind(Q) {
     const cis = Array.from(document.querySelectorAll('.ci'));
@@ -1281,10 +1239,18 @@ const R_v = {
     const w = Q.it, s = (w.senses || [])[Q.si] || {};
     let h = '';
     if (Q.kind === 'fib' && !r.match && r.yours) h += '<div class="diff-box">' + diffChars(r.yours, Q.answer) + '</div>';
-    /* 4択は選択肢の緑で答えが分かるので大きい太字は出さない。穴埋めは答えの語を大きく、同じ語ならその下で繰り返さない（2026-12-10 使い手係） */
-    const fib = Q.kind === 'fib', sameW = fib && normAns(Q.answer) === normAns(w.word);
-    if (fib) h += '<div class="ans-line">' + esc(Q.answer) + '</div>';
-    h += '<div class="ans-word">' + spk(AUDIO.v(w), w.word) + (sameW ? '' : '<b>' + esc(w.word) + '</b>') + (w.ipa ? '<span class="w-ipa" style="margin:0 6px">' + esc(w.ipa) + '</span>' : '') + (fib ? '<span class="muted">' + esc(s.ja || '') + '</span>' : '') + '</div>';
+    if (Q.kind === 'recall') {
+      /* 意味を思い出す: 意味を全部（1つ目を大きく・ほかは小さく）＋発音記号。例文などは採点ボタンのあとのカードに全部あるので、ここでは繰り返さない */
+      h += '<div class="ans-line">' + esc(Q.answer) + '</div>'
+        + (w.senses || []).map((x, i) => i === Q.si || !x || !x.ja ? '' : '<div class="q-sub">' + esc((x.pos ? x.pos + '　' : '') + x.ja) + '</div>').join('')
+        + (w.ipa ? '<div class="q-sub"><span class="w-ipa">' + esc(w.ipa) + '</span></div>' : '');   /* 🔊 は上の英単語のすぐ下に出たまま＝ここでは繰り返さない */
+      Q.extraHtml = vocabCardHtml(w, -1);
+      return h;
+    }
+    /* 穴埋めは答えの語を大きく、同じ語ならその下で繰り返さない（2026-12-10 使い手係） */
+    const sameW = normAns(Q.answer) === normAns(w.word);
+    h += '<div class="ans-line">' + esc(Q.answer) + '</div>';
+    h += '<div class="ans-word">' + spk(AUDIO.v(w), w.word) + (sameW ? '' : '<b>' + esc(w.word) + '</b>') + (w.ipa ? '<span class="w-ipa" style="margin:0 6px">' + esc(w.ipa) + '</span>' : '') + '<span class="muted">' + esc(s.ja || '') + '</span></div>';
     if (s.ex) h += '<div class="ex-box" style="margin-top:10px"><div class="ex-en">' + spk(AUDIO.vex(w, Q.si), s.ex) + '<span>' + markTarget(s.ex, s.target || w.word) + '</span></div>' + (s.exJa ? '<div class="ex-ja">' + esc(s.exJa) + '</div>' : '') + '</div>';
     Q.extraHtml = vocabCardHtml(w, Q.si);   /* 長いので採点ボタンのあとに（reveal が足す） */
     return h;
@@ -1312,12 +1278,6 @@ function vocabCardHtml(w, si) {
   return h + '</div>';
 }
 function vocabJa() { const Q = V.q; if (!Q || Q.revealed) return; Q.hinted = true; const b = $('#clozeJa'); if (b) b.innerHTML = '<div class="q-sub" style="text-align:left">' + esc(Q.sub) + '</div><div class="muted">日本語訳を見たので、正解しても ② 惜しい（×）で付けます</div>'; const c = document.querySelector('.ci'); if (c) c.focus(); }
-function vocabChoose(ci) {
-  const Q = V.q; if (!Q || Q.revealed) return;
-  const picked = Q.choices[ci], ok = picked === Q.answer;
-  document.querySelectorAll('.choice').forEach((b, i) => { if (Q.choices[i] === Q.answer) b.classList.add('correct'); else if (i === ci) b.classList.add('wrong'); b.onclick = null; });
-  reveal({ empty: false, match: ok, yours: picked, auto: true });
-}
 
 /* ---- Gimmy英作文 ---- */
 const R_g = {
@@ -1662,7 +1622,7 @@ function startRoundAnyway() { const no = M.currentNo(ST); buildAndStart(no + 1, 
 function buildAndStart(newNo, kind, rec) {
   const st = stats(), prevNo = newNo - 1, prev = ST.rounds[String(prevNo)];
   const seed = (sid() || 'local') + '|' + newNo + '|' + Date.now();
-  const opt = { no: newNo, kind, seed, cands: buildCands(rec), review: reviewCands(rec), vocabPool: DT.d.v ? DT.d.v.list : [], wordOf: id => item('v', id), canCloze: id => { const w = item('v', id); return !!(w && canCloze(w)); } };
+  const opt = { no: newNo, kind, seed, cands: buildCands(rec), review: reviewCands(rec), canCloze: id => { const w = item('v', id); return !!(w && canCloze(w)); } };
   if (kind === 'am' && prev && prev.items && prev.k === 'pm') {
     opt.prevNight = (M.prevNightResults(ST, prevNo, st) || []).filter(x => existsKey(M.key(x.s, x.i)) && !(rec.dels[x.s] && rec.dels[x.s].has(x.i)));
   }
@@ -1783,13 +1743,13 @@ function reveal(r) {
   if (Q.s === 'p') body.innerHTML = '<div class="test-ja">' + esc(Q.it.ja) + '</div>' + (Q.it.scene ? '<div class="test-scene">🎬 場面：' + esc(Q.it.scene) + '</div>' : '');
   if (Q.s === 'd') body.innerHTML = '';
   let h = R[Q.s].ans(Q, r);
-  if (r.match || (Q.s === 'v' && Q.kind === 'e2j')) {
-    /* 自動で決まる（一致＝①・4択のちがい＝③）。ヒントを見ていたら② */
-    const pct = r.match ? (Q.hinted ? PCT[2] : 100) : 0;
+  if (r.match) {
+    /* 自動で決まる（一致＝①）。ヒントを見ていたら② */
+    const pct = Q.hinted ? PCT[2] : 100;
     record(pct);
-    h += '<div class="auto ' + (M.okOf(pct) ? 'ok' : 'ng') + '">' + (r.match ? (Q.hinted ? '正解と一致しました（ヒントを見たので ② 惜しい＝×）' : '正解と一致しました（① ○）') : 'ちがいました（③ ×）') + '</div>' + afterHtml(Q, true);
+    h += '<div class="auto ' + (M.okOf(pct) ? 'ok' : 'ng') + '">' + (Q.hinted ? '正解と一致しました（ヒントを見たので ② 惜しい＝×）' : '正解と一致しました（① ○）') + '</div>' + afterHtml(Q, true);
   } else {
-    const q = Q.s === 'd' ? R_d.rateQ(Q) : Q.s === 'g' ? '答えを見る前に、英語を声に出して言えましたか？' : Q.s === 'p' ? '最初に、答えを見る前に言えたのは？' : Q.s === 'n' ? 'この問題で問われている文法を、答えを見る前に自分で再現できましたか？' : '模範解答とは一致しません。答えを見る前の自分の答えは？';
+    const q = Q.s === 'd' ? R_d.rateQ(Q) : Q.s === 'g' ? '答えを見る前に、英語を声に出して言えましたか？' : Q.s === 'p' ? '最初に、答えを見る前に言えたのは？' : Q.s === 'n' ? 'この問題で問われている文法を、答えを見る前に自分で再現できましたか？' : Q.s === 'v' && Q.kind === 'recall' ? '答えを見る前に、意味を自分で思い出せていましたか？' : '模範解答とは一致しません。答えを見る前の自分の答えは？';
     h += gradeHtml('gradeQ', { site: Q.s === 'd' ? 'd' + detMode() : Q.s, q, hint: Q.hinted, ref: Q.s === 'v' && Q.kind === 'fib' && !r.empty ? 'つづりの小さなちがいは②、同じ意味の別の正しい語なら①にできます。' : '' });
   }
   if (Q.extraHtml) h += Q.extraHtml;   /* Nextstage の選択肢の意味・整理表・解説は採点ボタンのあと */
@@ -1828,7 +1788,7 @@ function regrade(pct) {
   Q.regraded = true; const qq = $('#qAns .rv-grade-q'); if (qq) qq.textContent = regradeQ(Q);
   toast('採点を直しました');
 }
-/* 答え合わせのあと。auto＝自動で採点が決まった問題（一致・4択）は、①②③のボタンをたたまずに出して、正解でも ②③ に下げられる（2026-12-09） */
+/* 答え合わせのあと。auto＝自動で採点が決まった問題（一致）は、①②③のボタンをたたまずに出して、正解でも ②③ に下げられる（2026-12-09） */
 function afterHtml(Q, auto) {
   const run = V.run, last = run.idx + 1 >= run.items.length;
   const h = '<div class="next-row"><button class="pri" onclick="nextQ()">' + (last ? '結果を見る →' : '次へ →') + '</button><button onclick="pracAgain()">🔁 もう一度（練習・記録しない）</button></div>';
@@ -1841,7 +1801,7 @@ function afterHtml(Q, auto) {
 /* 「採点を直す」の案内文。付け直したあとは今の採点に合わせて書き換える（2026-12-10 使い手係） */
 function regradeQ(Q) {
   if (Q.regraded) return '今の採点：' + gradeLabel(M.gradeOf(Q.pct)) + '。もう一度押せば付け直せます。';
-  if (Q.autoG) return M.okOf(Q.pct) ? '正解でしたが、まぐれ・迷った・時間がかかったなら ② や ③ に下げられます。' : '押しまちがいなど、採点を変えるときはここから。';
+  if (Q.autoG) return M.okOf(Q.pct) ? '正解でしたが、迷った・時間がかかったなら ② や ③ に下げられます。' : '押しまちがいなど、採点を変えるときはここから。';
   return '押しまちがい・別の正しい答えだったときは、ここから付け直せます。';
 }
 function nextQ() {
