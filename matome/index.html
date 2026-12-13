@@ -301,10 +301,12 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     items.forEach(function (x) { (g[x.wk || ''] = g[x.wk || ''] || []).push(x); });
     return Object.keys(g).sort().reverse().map(function (wk) { return g[wk]; });
   }
-  /* 英単語: 登録週の新しい週から。週の中はランダム */
+  /* 英単語: 📘 駿台単語（sd）を先に全部。なくなったら残りの単語。どちらも登録週の新しい週から・週の中はランダム（2026-12-14 駿台単語を優先） */
   M.pickVocab = function (items, k, rng) {
     var out = [];
-    byWeekDesc(items).forEach(function (grp) { if (out.length < k) out = out.concat(M.shuffle(grp, rng)); });
+    [items.filter(function (x) { return x.sd; }), items.filter(function (x) { return !x.sd; })].forEach(function (part) {
+      byWeekDesc(part).forEach(function (grp) { if (out.length < k) out = out.concat(M.shuffle(grp, rng)); });
+    });
     return out.slice(0, k);
   };
   /* Gimmy: ランダム */
@@ -373,7 +375,7 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
        no, kind:'am'|'pm',
        prevNight: [{s,i,ok,pct}] | null,     朝（2回目以降）: 直前の夜の回の全問（ok＝○か・pct＝いまの正答率）
        review: [{s,i,pct}],                  夜: このアプリで解いた全問題（サイトに今もあるもの）
-       cands: { v:[{i,wk,cz}], g:[{i}], n:[{i,ch,no,sub}], d:[{i,g,tp}], p:[{i,wk,biz}] },  新規の候補（未解答・未削除）
+       cands: { v:[{i,wk,cz,sd}], g:[{i}], n:[{i,ch,no,sub}], d:[{i,g,tp}], p:[{i,wk,biz}] },  新規の候補（未解答・未削除）
        nsCh: 前の朝の章（夜の回のとき）,
        rng, canCloze(id)（英単語の穴埋めを作れるか。無ければ cands.v の cz）
      }
@@ -1026,6 +1028,8 @@ function canCloze(w) {
   const s = senses[idx], tgt = s.target || w.word;
   return new RegExp('\\b' + String(tgt).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(s.ex);
 }
+/* 📘 駿台単語（英単語ノートのジャンルと同じ srcRef「駿台単語/…」＋ 別の出典と重なっていてタグに「駿台単語」が付く語） */
+const isSundaiWord = w => !!(w && ((w.src === 'note' && /^駿台単語\//.test(String(w.srcRef || '').trim())) || (w.tags || []).indexOf('駿台単語') >= 0));
 const isBizPhrase = p => !!(p && p.src === 'note' && /^bizmate/i.test(String(p.srcRef || '').trim()));
 /* 新規の候補を作る（サイトのデータ − サイトで削除 − サイトで解いた − このアプリで解いた/回に入れた） */
 function buildCands(rec) {
@@ -1037,7 +1041,7 @@ function buildCands(rec) {
   if (vd) {
     const merged = vd.merged || {}, solved = new Set(); rec.solved.v.forEach(x => solved.add(String(merged[x] || x)));
     const dels = new Set(); rec.dels.v.forEach(x => dels.add(String(merged[x] || x)));
-    vd.list.forEach(w => { const i = String(w.id); if (dels.has(i) || solved.has(i) || used('v', i)) return; c.v.push({ i, wk: weekKeyOf(w.savedAt), cz: canCloze(w) }); });
+    vd.list.forEach(w => { const i = String(w.id); if (dels.has(i) || solved.has(i) || used('v', i)) return; c.v.push({ i, wk: weekKeyOf(w.savedAt), cz: canCloze(w), sd: isSundaiWord(w) }); });
   }
   if (gd) gd.list.forEach(x => { const i = String(x.id); if (rec.dels.g.has(i) || rec.solved.g.has(i) || used('g', i)) return; c.g.push({ i }); });
   if (nd) nd.list.forEach(x => { const i = String(x.id); if (rec.dels.n.has(i) || rec.solved.n.has(i) || used('n', i)) return; c.n.push({ i, ch: nd.chOf(x), no: x.no, sub: x.sub || '' }); });
