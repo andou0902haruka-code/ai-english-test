@@ -375,20 +375,49 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
        no, kind:'am'|'pm',
        prevNight: [{s,i,ok,pct}] | null,     朝（2回目以降）: 直前の夜の回の全問（ok＝○か・pct＝いまの正答率）
        review: [{s,i,pct}],                  夜: このアプリで解いた全問題（サイトに今もあるもの）
+       allRev: 復習だけの回か（M.isAllRevRound(no)）。朝でも夜でも,
        cands: { v:[{i,wk,cz,sd}], g:[{i}], n:[{i,ch,no,sub}], d:[{i,g,tp}], p:[{i,wk,biz}] },  新規の候補（未解答・未削除）
        nsCh: 前の朝の章（夜の回のとき）,
        rng, canCloze(id)（英単語の穴埋めを作れるか。無ければ cands.v の cz）
      }
-     → { k, items:[[s,i,meta]...], rev, nsCh, plan:{rev, nw, got, short} } */
+     → { k, items:[[s,i,meta]...], rev, nsCh, all:1（復習だけの回だけ）, plan:{rev, nw, got, short} } */
   function sortByPct(list, rng) {
     return list.map(function (x) { return { x: x, r: rng() }; })
       .sort(function (a, b) { var pa = a.x.pct == null ? 101 : a.x.pct, pb = b.x.pct == null ? 101 : b.x.pct; return pa - pb || a.r - b.r; })
       .map(function (y) { return y.x; });
   }
+  /* 復習だけの回（2026-12-14）: 朝・夜に関係なく、回の番号で 第11回（夜）、そのあと 15・20・25…回目（第10回はふつうの回で解き終えていたので最初だけ11回目）。新規なしの100問。
+     夜＝定着していない問題（正答率80%以下）を5サイト20問ずつ・サイトの中は正答率の低い順（同じならランダム）。
+     朝＝直前の夜の×（must）を全部先に入れ、残りを同じく正答率の低い順で、数の少ないサイトから1問ずつ足す（5サイトをなるべく同じ数に）。
+     足りないサイトの分はほかのサイトへ（must が無いときの数は splitNew(100) と同じになる） */
+  M.ALLREV_FIRST = 11; M.ALLREV_FROM = 15; M.ALLREV_EVERY = 5;
+  M.isAllRevRound = function (no) { return no === M.ALLREV_FIRST || (no >= M.ALLREV_FROM && no % M.ALLREV_EVERY === 0); };
+  M.pickAllRev = function (list, rng, must) {
+    var by = {}, q = {}, out = [], inMust = {}, left = 100;
+    must = sortByPct(must || [], rng).slice(0, 100);
+    must.forEach(function (x) { inMust[M.key(x.s, x.i)] = 1; });
+    var weak = sortByPct((list || []).filter(function (x) { return x.pct != null && x.pct <= 80 && !inMust[M.key(x.s, x.i)]; }), rng);
+    M.SITES.forEach(function (s) {
+      var own = function (x) { return x.s === s; }, ng = must.filter(own);
+      by[s] = ng.concat(weak.filter(own)); q[s] = ng.length; left -= ng.length;
+    });
+    while (left > 0) {
+      var to = null;
+      M.SITES.forEach(function (s) { if (q[s] < by[s].length && (to == null || q[s] < q[to])) to = s; });
+      if (to == null) break;   /* 定着していない問題が尽きた＝回は短くなる */
+      q[to]++; left--;
+    }
+    M.SITES.forEach(function (s) { out = out.concat(by[s].slice(0, q[s])); });
+    return out;
+  };
   M.buildRound = function (opt) {
     var rng = opt.rng || M.rng(opt.seed), cands = opt.cands || {}, kind = opt.kind;
     var review = [], nw = 100, plan;
-    if (kind === 'am' && opt.prevNight && opt.prevNight.length) {
+    /* 定着していない問題が1問も無ければ、ふつうの朝・夜にする（回が組めずに止まらないように） */
+    var allRev = opt.allRev ? M.pickAllRev(opt.review, rng, (opt.prevNight || []).filter(function (x) { return !x.ok; })) : [];
+    if (allRev.length) {
+      review = allRev; nw = 0;
+    } else if (kind === 'am' && opt.prevNight && opt.prevNight.length) {
       var wrong = opt.prevNight.filter(function (x) { return !x.ok; });
       var oks = sortByPct(opt.prevNight.filter(function (x) { return x.ok; }), rng);
       plan = M.planMorning(wrong.length);
@@ -412,7 +441,7 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     picked.v = M.pickVocab(cands.v || [], q.v, rng);
     picked.g = M.pickGimmy(cands.g || [], q.g, rng);
     var ns = M.pickNextstage(cands.n || [], q.n, rng, kind === 'pm' ? opt.nsCh : null);
-    picked.n = ns.items; nsCh = ns.ch || (kind === 'pm' ? opt.nsCh : null) || null;
+    picked.n = ns.items; nsCh = allRev.length ? null : ns.ch || (kind === 'pm' ? opt.nsCh : null) || null;   /* 復習だけの回は新規が無い＝章も無い */
     picked.d = M.pickDet(cands.d || [], q.d, rng);
     picked.p = M.pickPhrase(cands.p || [], q.p, rng);
 
@@ -431,7 +460,9 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
       it[2].f = vn % 3 === 0 && cz ? 'fib' : 'recall';
     });
     items.forEach(function (it) { if (!Object.keys(it[2]).length) it.pop(); });
-    return { k: kind, items: items, rev: review.length, nsCh: nsCh, plan: { rev: review.length, nw: nw, got: got, short: got < nw } };
+    var out = { k: kind, items: items, rev: review.length, nsCh: nsCh, plan: { rev: review.length, nw: nw, got: got, short: allRev.length ? items.length < 100 : got < nw } };
+    if (allRev.length) out.all = 1;
+    return out;
   };
 
   /* ---------- 回の状態 ---------- */
@@ -439,6 +470,13 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
   M.currentNo = function (st) { var ns = M.roundNos(st); return ns.length ? ns[ns.length - 1] : 0; };
   /* 最初の回は夜（新規100問）。以後は夜→朝→夜…（2026-12-09 夜から始める形に変更） */
   M.nextKind = function (st) { var no = M.currentNo(st); if (!no) return 'pm'; return st.rounds[String(no)].k === 'am' ? 'pm' : 'am'; };
+  /* 次の回が復習だけの回か・次の復習だけの回は第何回か（朝か夜か） */
+  M.nextAllRev = function (st) { return M.isAllRevRound(M.currentNo(st) + 1); };
+  M.nextAllRevAt = function (st) {
+    var no = M.currentNo(st) + 1, k = M.nextKind(st);
+    while (!M.isAllRevRound(no)) { no++; k = k === 'am' ? 'pm' : 'am'; }
+    return { no: no, k: k };
+  };
   /* 回の各問の回答（r が回番号・s/i が一致）を items の順に。無ければ null */
   M.roundAnswers = function (st, no) {
     var r = st.rounds[String(no)], idx = {};
@@ -584,6 +622,7 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
       var r = st.rounds[String(n)];
       if (n < keepFrom && r && r.items && !r.sum && ms(r.t) <= cutoff && ms(r.done) > 0) {
         st.rounds[String(n)] = { k: r.k, t: r.t, d: r.d, n: r.items.length, rev: r.rev, done: r.done || 0, sum: 1 };
+        if (r.all) st.rounds[String(n)].all = 1;
       }
     });
     return st;
@@ -1501,7 +1540,18 @@ function render() {
   /* 'msg'（出せない問題の知らせ）は描き直さない */
 }
 const kindName = k => k === 'am' ? '朝' : '夜';
-function roundTitle(no) { const r = ST.rounds[String(no)]; return r ? '第' + no + '回（' + kindName(r.k) + '）' : ''; }
+const roundName = (no, k, all) => '第' + no + '回（' + kindName(k) + (all ? '・復習だけ' : '') + '）';
+function roundTitle(no) { const r = ST.rounds[String(no)]; return r ? roundName(no, r.k, r.all) : ''; }
+/* 次の回の名前と中身の説明。復習だけの回＝朝・夜に関係なく第11回、そのあと第15・20・25…回（2026-12-14） */
+const nextName = () => roundName(M.currentNo(ST) + 1, M.nextKind(ST), M.nextAllRev(ST));
+function nextDesc() {
+  if (M.nextAllRev(ST)) return M.nextKind(ST) === 'am'
+    ? '復習だけの回＝新規なし。直前の夜で×だった問題を全部＋定着していない問題（正答率80%以下）を正答率の低い順に、合わせて100問'
+    : '復習だけの回＝新規なし。定着していない問題（正答率80%以下）を、5サイト20問ずつ・正答率の低い順に100問';
+  return M.nextKind(ST) === 'pm' ? '夜＝復習25問（正答率の低い順）＋新規75問' : '朝＝直前の夜で×だった問題を全部＋○から正答率の低い順＋新規';
+}
+/* ホームの案内。shown＝すでに nextDesc() で復習だけの回の説明を出している（二重に出さない） */
+function allRevNote(shown) { const a = M.nextAllRevAt(ST); return M.nextAllRev(ST) && shown ? '' : '<div class="muted" id="allRevNote" style="margin-top:6px">📌 次の復習だけの回（新規なし）は 第' + a.no + '回（' + kindName(a.k) + '）</div>'; }
 function fmtDay(ms) { const d = new Date(ms); return (d.getMonth() + 1) + '/' + d.getDate(); }
 
 /* ---------- ホーム ---------- */
@@ -1514,21 +1564,22 @@ function renderHome() {
   /* 今の回 */
   h += '<div class="card"><h2>📅 今の回</h2>';
   if (!r) h += '<div class="muted">まず第1回（夜）＝新規100問（5サイト×20問）から始めます。次の朝は、夜で×だった問題を全部復習します。回は始めたときに中身が決まり、PCとスマホで同じ順番になります。</div><div style="margin-top:12px"><button class="pri big" onclick="startRound()">第1回（夜）を始める</button></div>';
-  else if (r.sum || !r.items) h += '<div class="muted">古い回の記録だけがあります。</div><div style="margin-top:12px"><button class="pri big" onclick="startRound()">第' + (no + 1) + '回（' + kindName(M.nextKind(ST)) + '）を始める</button></div>';
+  else if (r.sum || !r.items) h += '<div class="muted">古い回の記録だけがあります。</div><div style="margin-top:12px"><button class="pri big" onclick="startRound()">' + nextName() + 'を始める</button></div>';
   else if (left > 0 && !(+r.done || 0)) {
     const done = r.items.length - left;
     h += '<div style="font-size:17px;font-weight:700">' + roundTitle(no) + '　<span class="muted">' + fmtDay(r.t) + '</span></div>'
       + '<div class="bar"><i style="width:' + Math.round(done / r.items.length * 100) + '%"></i></div>'
       + '<div class="muted">' + done + ' / ' + r.items.length + '問　<b style="color:var(--ink)">残り ' + left + '問</b>　' + (r.rev ? '復習 ' + r.rev + '・新規 ' + (r.items.length - r.rev) : '新規 ' + r.items.length) + (r.nsCh ? '　Nextstage: ' + esc(r.nsCh) : '') + '</div>'
-      + (r.items.length < 100 ? '<div class="note">この回は' + r.items.length + '問です（新規にできる問題が足りなかったため）。</div>' : '')
+      + (r.items.length < 100 ? '<div class="note">この回は' + r.items.length + '問です（' + (r.all ? '定着していない問題がこれだけだったため' : '新規にできる問題が足りなかったため') + '）。</div>' : '')
       + '<div style="margin-top:12px"><button class="pri big" onclick="resumeRound()">続ける（残り ' + left + '問）</button></div>';
   } else {
     const ans = M.roundAnswers(ST, no), ok = ans.filter(a => a && a.ok).length;
     h += '<div style="font-size:17px;font-weight:700">' + roundTitle(no) + ' おわり　<span class="muted">' + fmtDay(r.t) + '</span></div>'
       + '<div class="muted">○ ' + ok + '　× ' + (ans.length - ok) + '　／ ' + ans.length + '問</div>'
-      + '<div style="margin-top:12px"><button class="pri big" onclick="startRound()">第' + (no + 1) + '回（' + kindName(M.nextKind(ST)) + '）を始める</button></div>'
-      + '<div class="muted" style="margin-top:6px">' + (M.nextKind(ST) === 'pm' ? '夜＝復習25問（正答率の低い順）＋新規75問' : '朝＝直前の夜で×だった問題を全部＋○から正答率の低い順＋新規') + '</div>';
+      + '<div style="margin-top:12px"><button class="pri big" onclick="startRound()">' + nextName() + 'を始める</button></div>'
+      + '<div class="muted" style="margin-top:6px">' + nextDesc() + '</div>';
   }
+  if (r) h += allRevNote(!(left > 0 && !(+r.done || 0)));
   h += '</div>';
   /* 定着 */
   h += '<div class="card"><h2>🏆 定着</h2><div class="grid2"><div class="stat"><b style="color:var(--ok)">' + mc.mastered + '</b><span>定着した問題（正答率80%超）</span></div><div class="stat"><b style="color:var(--mid)">' + mc.weak + '</b><span>まだ（80%以下）</span></div></div>'
@@ -1551,9 +1602,9 @@ function renderHome() {
   if (nos.length) {
     h += '<div class="card"><h2>📒 これまでの回</h2><ul class="rounds" style="padding:0;margin:0">' + nos.map(n => {
       const x = ST.rounds[String(n)]; if (!x) return '';
-      if (x.sum || !x.items) return '<li><span>第' + n + '回（' + kindName(x.k) + '）</span><span class="muted">' + fmtDay(x.t) + '　' + x.n + '問</span></li>';
+      if (x.sum || !x.items) return '<li><span>' + roundTitle(n) + '</span><span class="muted">' + fmtDay(x.t) + '　' + x.n + '問</span></li>';
       const a = M.roundAnswers(ST, n), ok = a.filter(y => y && y.ok).length, ng = a.filter(y => y && !y.ok).length, lf = (+x.done || 0) ? 0 : M.roundLeft(ST, n, EX);
-      return '<li><span>第' + n + '回（' + kindName(x.k) + '）</span><span class="muted">' + fmtDay(x.t) + '</span><span class="right"><span class="ok">○' + ok + '</span>　<span class="ng">×' + ng + '</span>' + (lf ? '　<span class="muted">残り' + lf + '</span>' : '') + '</span></li>';
+      return '<li><span>' + roundTitle(n) + '</span><span class="muted">' + fmtDay(x.t) + '</span><span class="right"><span class="ok">○' + ok + '</span>　<span class="ng">×' + ng + '</span>' + (lf ? '　<span class="muted">残り' + lf + '</span>' : '') + '</span></li>';
     }).join('') + '</ul></div>';
   }
   $('#app').innerHTML = h;
@@ -1598,7 +1649,7 @@ async function startRound(reload, allowMissing) {
   const no = M.currentNo(ST), cur = no ? ST.rounds[String(no)] : null;
   if (cur && cur.items && !cur.sum && !markDoneIfFinished(no)) return resumeRound();
   const kind = M.nextKind(ST), newNo = no + 1;
-  $('#app').innerHTML = '<div class="card"><h2>第' + newNo + '回（' + kindName(kind) + '）を組んでいます…</h2><div class="muted" id="prep">各サイトの問題データを読んでいます</div></div>';
+  $('#app').innerHTML = '<div class="card"><h2>' + nextName() + 'を組んでいます…</h2><div class="muted" id="prep">各サイトの問題データを読んでいます</div></div>';
   try {
     await loadAll(!!reload);
     const miss = SITES.filter(s => !DT.d[s]);
@@ -1626,7 +1677,7 @@ function startRoundAnyway() { const no = M.currentNo(ST); buildAndStart(no + 1, 
 function buildAndStart(newNo, kind, rec) {
   const st = stats(), prevNo = newNo - 1, prev = ST.rounds[String(prevNo)];
   const seed = (sid() || 'local') + '|' + newNo + '|' + Date.now();
-  const opt = { no: newNo, kind, seed, cands: buildCands(rec), review: reviewCands(rec), canCloze: id => { const w = item('v', id); return !!(w && canCloze(w)); } };
+  const opt = { no: newNo, kind, seed, cands: buildCands(rec), review: reviewCands(rec), allRev: M.isAllRevRound(newNo), canCloze: id => { const w = item('v', id); return !!(w && canCloze(w)); } };
   if (kind === 'am' && prev && prev.items && prev.k === 'pm') {
     opt.prevNight = (M.prevNightResults(ST, prevNo, st) || []).filter(x => existsKey(M.key(x.s, x.i)) && !(rec.dels[x.s] && rec.dels[x.s].has(x.i)));
   }
@@ -1634,8 +1685,10 @@ function buildAndStart(newNo, kind, rec) {
   const r = M.buildRound(opt);
   if (!r.items.length) { $('#app').innerHTML = '<div class="card"><h2>出せる問題がありません</h2><div class="muted">新規にできる問題が5サイトとも尽きていて、復習の候補もありません。各サイトに問題を足すか、定着率を上げるコーナーをどうぞ。</div><div class="next-row"><button class="pri" onclick="go(\'home\')">ホームへ</button></div></div>'; return; }
   ST.rounds[String(newNo)] = { k: kind, t: Date.now(), d: M.dayNo(), items: r.items, rev: r.rev, nsCh: r.nsCh || null, done: 0 };
+  if (r.all) ST.rounds[String(newNo)].all = 1;
   save(); flush(); schedulePush(0);
-  if (r.plan.short) toast('新規にできる問題が足りないので、この回は' + r.items.length + '問です');
+  if (opt.allRev && !r.all) toast('定着していない問題が無いので、ふつうの回（新規あり）にしました');
+  else if (r.plan.short) toast((r.all ? '定着していない問題がこれだけなので、この回は' : '新規にできる問題が足りないので、この回は') + r.items.length + '問です');
   V.run = { kind: 'round', no: newNo, items: r.items, idx: 0, prac: false, res: [] };
   V.view = 'q'; nextUnanswered(); renderQ(); window.scrollTo(0, 0);
 }
@@ -1719,7 +1772,7 @@ function renderQ() {
   warmNext();
   const total = run.items.length, isRev = !!(Q.meta && Q.meta.r);
   const label = run.kind === 'round' ? roundTitle(run.no) : run.kind === 'weak' ? '🏆 定着率を上げる' : run.kind === 'fav' ? '⭐ お気に入り' : '🔁 もう一度（練習・記録しない）';
-  let h = '<div class="topbar"><span>' + esc(label) + '　' + (run.idx + 1) + ' / ' + total + '</span><button onclick="quitRun()">' + (run.kind === 'round' ? 'やめる（続きはホームから）' : 'やめる') + '</button></div>'
+  let h = '<div class="topbar"><span>' + esc(label) + '　<span style="white-space:nowrap">' + (run.idx + 1) + ' / ' + total + '</span></span><button onclick="quitRun()">' + (run.kind === 'round' ? 'やめる（続きはホームから）' : 'やめる') + '</button></div>'
     + '<div class="bar"><i style="width:' + Math.round(run.idx / total * 100) + '%"></i></div>'
     + '<div class="card"><div class="q-site"><span class="chip s-' + Q.s + '">' + SITE_ICON[Q.s] + ' ' + esc(SITE_NAME[Q.s]) + '</span>' + (run.kind === 'round' ? '<span class="chip ' + (isRev ? 'rev">復習' : 'new">新規') + '</span>' : '') + statChip(Q) + '<span class="right">' + favBtnHtml(Q.s, Q.i) + '</span></div>'
     + '<div id="qBody">' + R[Q.s].ask(Q) + '</div><div id="qAns"></div></div>';
@@ -1875,9 +1928,8 @@ function renderResult() {
   h += '<div class="card"><ul class="rounds" style="padding:0;margin:0">' + SITES.filter(s => by[s].n).map(s => '<li><span class="chip s-' + s + '">' + SITE_ICON[s] + ' ' + esc(SITE_NAME[s]) + '</span><span class="right"><span class="ok">○' + by[s].ok + '</span>　<span class="ng">×' + (by[s].n - by[s].ok) + '</span></span></li>').join('') + '</ul></div>';
   const toRes = run.back && run.back.result;
   if (run.kind === 'round' && M.roundDone(ST, run.no)) {
-    const nk = M.nextKind(ST), nn = M.currentNo(ST) + 1;
-    h += '<div class="card"><div style="margin-bottom:6px;font-weight:700">次は 第' + nn + '回（' + kindName(nk) + '）</div><div class="muted">' + (nk === 'pm' ? '夜＝復習25問（正答率の低い順）＋新規75問。' : '朝＝直前の夜で×だった問題を全部＋○から正答率の低い順＋新規。') + '朝・夜は順番の名前で、時刻では分けません。いつでも始められます（あとでホームからでも）。</div>'
-      + '<div style="margin-top:10px"><button class="pri big" onclick="startRound()">第' + nn + '回（' + kindName(nk) + '）を始める</button></div></div>';
+    h += '<div class="card"><div style="margin-bottom:6px;font-weight:700">次は ' + nextName() + '</div><div class="muted">' + nextDesc() + '。朝・夜は順番の名前で、時刻では分けません。いつでも始められます（あとでホームからでも）。</div>'
+      + '<div style="margin-top:10px"><button class="pri big" onclick="startRound()">' + nextName() + 'を始める</button></div></div>';
   }
   h += '<div class="next-row">' + (wrong.length && !run.prac ? '<button class="pri" onclick="pracWrong()">🔁 まちがえた' + wrong.length + '問にもう一度（練習・記録しない）</button>' : '') + (toRes ? '<button onclick="backFromPrac()">もとの結果に戻る</button>' : '') + '<button class="' + (wrong.length && !run.prac ? '' : 'pri') + '" onclick="go(\'home\')">ホームへ</button></div>';
   V.wrong = wrong;
