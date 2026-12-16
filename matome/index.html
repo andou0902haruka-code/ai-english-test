@@ -1581,7 +1581,8 @@ const R = { v: R_v, g: R_g, n: R_n, d: R_d, p: R_p };
 /* ================= 画面の状態と進み方 ================= */
 const V = { view: 'home', run: null, q: null };
 /* run = { kind:'round'|'weak'|'fav'|'prac', no, items:[[s,i,meta]], idx, prac, res:[{s,i,ok,pct}], back }
-   prac＝「もう一度」。2026-12-16 から記録する（r=0＝正答率に入る・回の○×と次の朝の×は変わらない・SNSゲートの問数には数えない） */
+   prac＝結果画面の「まちがえたN問にもう一度」（back.result で結果画面へ戻る・入れ子可）。2026-12-16 から記録する（r=0＝正答率に入る・回の○×と次の朝の×は変わらない・SNSゲートの問数には数えない）。
+   答えの画面の「🔁 もう一度」（その1問）は 2026-12-16 に廃止 */
 function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 function clearToasts() { document.querySelectorAll('.toast').forEach(t => t.remove()); }
 function go(view) { stopAud(); clearToasts(); V.view = view; if (view === 'home') { V.run = null; V.q = null; } render(); window.scrollTo(0, 0); }
@@ -1808,10 +1809,7 @@ function syncRunToState() {
   if (JSON.stringify(r.items) !== JSON.stringify(base.items)) {
     /* 2台が別々に同じ回番号を始めた＝先に始めた方の回に合わせる（負けた回の答えは定着コーナー扱いで残る） */
     base.items = r.items; toast('ほかの端末で先に始めた回に合わせました');
-    if (V.run.prac) {   /* もう一度から戻ったら、新しい並びの最初から（答えずみは飛ばす）。結果画面への戻りはそのまま（テスト係 2026-12-16） */
-      for (let x = V.run; x && x.back; x = x.back.run) if (x.back.run === base && !x.back.result) x.back.idx = -1;
-      return;
-    }
+    if (V.run.prac) return;   /* 結果画面からのもう一度の途中＝戻ると結果画面（回の答えから描き直す） */
     stopAud(); V.run.idx = 0; nextUnanswered(); if (V.run.idx >= V.run.items.length) return finishRun(); return renderQ();
   }
   if (!V.run.prac && V.q && !V.q.eid && M.roundAnswers(ST, base.no)[V.run.idx]) {
@@ -1945,8 +1943,9 @@ function regrade(pct) {
 }
 /* 答え合わせのあと。auto＝自動で採点が決まった問題（一致）は、①②③のボタンをたたまずに出して、正解でも ②③ に下げられる（2026-12-09） */
 function afterHtml(Q, auto) {
-  const run = V.run, b = run.one && run.back, last = b ? b.idx + 1 >= b.run.items.length : run.idx + 1 >= run.items.length;   /* 1問だけのもう一度は、もとの問題の次へ進む（2026-12-16） */
-  const h = '<div class="next-row"><button class="pri" onclick="nextQ()">' + (last ? '結果を見る →' : '次へ →') + '</button><button onclick="pracAgain()">🔁 もう一度（正答率に入る）</button></div>';
+  /* 答えの画面の「🔁 もう一度」（その1問）は 2026-12-16 に廃止（ユーザー）。もう一度は結果画面の「まちがえたN問にもう一度」だけ */
+  const run = V.run, last = run.idx + 1 >= run.items.length;
+  const h = '<div class="next-row"><button class="pri" onclick="nextQ()">' + (last ? '結果を見る →' : '次へ →') + '</button></div>';
   const o = { site: Q.s === 'd' ? 'd' + detMode() : Q.s, sel: Q.pct, fix: true, hint: Q.hinted };
   Q.autoG = !!auto;
   if (auto) return h + '<div class="regrade-open"><div class="rg-head">採点を直す</div>' + gradeHtml('regrade', Object.assign(o, { q: regradeQ(Q) })) + '</div>';
@@ -1966,14 +1965,6 @@ function nextQ() {
   if (run.idx >= run.items.length) return finishRun();
   renderQ(); window.scrollTo(0, 0);
 }
-/* いまの1問をもう一度（記録する＝正答率に入る・r=0）。終わったら、いまの回の続きへ戻る */
-function pracAgain() {
-  const run = V.run, it = curItem(); if (!it) return;
-  const back = { run, idx: run.idx };
-  stopAud();
-  V.run = { kind: 'prac', no: 0, items: [[it[0], it[1], Object.assign({}, it[2] || {}, { r: 0 })]], idx: 0, prac: true, res: [], back, one: true };
-  renderQ(); window.scrollTo(0, 0);
-}
 function hasDraft() {
   const Q = V.q; if (!Q || Q.revealed) return false;
   if (Array.from(document.querySelectorAll('#qBody input, #qBody textarea')).some(el => (el.value || '').trim())) return true;
@@ -1983,7 +1974,6 @@ function quitRun() {
   const run = V.run; if (!run) return go('home');
   if (hasDraft() && !confirm('書きかけの答えは消えます。やめますか？')) return;
   if (run.kind === 'round') { flush(); go('home'); return toast('ここまでの分は記録ずみです。続きはホームから。'); }
-  if (run.one && run.back) return backFromOne();   /* 1問だけのもう一度をやめる＝もとの問題の次へ（もとの問題は答えずみ・出直すと二重に記録される・テスト係 2026-12-16） */
   if (run.back && run.back.result && run.res.length) { stopAud(); run.quit = true; V.view = 'result'; return renderResult(); }   /* 結果からのもう一度を途中でやめた＝ここまでの結果（記録ずみ）を見せる */
   if (run.back) return backFromPrac();
   go('home');
@@ -1996,17 +1986,8 @@ function backFromPrac() {
   if (V.run.kind === 'round') nextUnanswered();
   V.view = 'q'; renderQ(); window.scrollTo(0, 0);
 }
-/* 1問だけのもう一度から、もとの run の次の問題へ。記録した数は、もとの run の結果の「ほかに、もう一度で N問」に足す */
-function backFromOne() {
-  const run = V.run, b = run.back; stopAud();
-  b.run.extra = (b.run.extra || 0) + run.res.length + (run.extra || 0);
-  V.run = b.run; V.run.idx = b.idx + 1; if (V.run.kind === 'round') nextUnanswered(); V.view = 'q';
-  if (V.run.idx >= V.run.items.length) return finishRun();
-  renderQ(); window.scrollTo(0, 0);
-}
 function finishRun() {
   const run = V.run; stopAud();
-  if (run.one && run.back) return backFromOne();
   if (run.kind === 'round') {
     if (!markDoneIfFinished(run.no)) {
       /* 読めなかったサイトの問題が残っている＝回はまだ終わらない（ここまでの分は記録ずみ） */
@@ -2035,7 +2016,7 @@ function renderResult() {
   const rr = root.kind === 'round' ? ST.rounds[String(root.no)] : null;
   const keepNote = rr ? 'この回の○×' + (rr.k === 'pm' ? 'と、次の朝に出る×' : '') + 'はそのまま' : '';
   let h = '<div class="card" style="text-align:center"><div style="font-size:19px;font-weight:700">' + esc(title) + '</div><div class="grid2" style="margin-top:10px"><div class="stat"><b style="color:var(--ok)">' + ok + '</b><span>○</span></div><div class="stat"><b style="color:var(--ng)">' + ng + '</b><span>×（②③）</span></div></div>'
-    + '<div class="muted" style="margin-top:8px">' + res.length + '問を記録しました' + (run.prac ? '（正答率に入ります' + (keepNote ? '。' + keepNote : '') + '）' : '') + (run.extra ? '（ほかに、もう一度で' + run.extra + '問）' : '') + (run.kind === 'round' && M.nextKind(ST) === 'am' ? '　次の朝は、×の' + ng + '問を全部復習します' : '') + '</div></div>';
+    + '<div class="muted" style="margin-top:8px">' + res.length + '問を記録しました' + (run.prac ? '（正答率に入ります' + (keepNote ? '。' + keepNote : '') + '）' : '') + (run.kind === 'round' && M.nextKind(ST) === 'am' ? '　次の朝は、×の' + ng + '問を全部復習します' : '') + '</div></div>';
   h += '<div class="card"><ul class="rounds" style="padding:0;margin:0">' + SITES.filter(s => by[s].n).map(s => '<li><span class="chip s-' + s + '">' + SITE_ICON[s] + ' ' + esc(SITE_NAME[s]) + '</span><span class="right"><span class="ok">○' + by[s].ok + '</span>　<span class="ng">×' + (by[s].n - by[s].ok) + '</span></span></li>').join('') + '</ul></div>';
   const toRes = run.back && run.back.result;
   if (run.kind === 'round' && M.roundDone(ST, run.no)) {
