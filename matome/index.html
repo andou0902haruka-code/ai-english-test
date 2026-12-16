@@ -1522,14 +1522,45 @@ const R_d = {
     if (g === 'wpx') h += '<img class="photo" alt="お題の写真" src="' + esc(photoURL(ph[k.p] || '')) + '" style="margin-bottom:10px">';
     else h += (g === 'rul' ? '' : '<div class="muted">' + esc(k.ja) + '</div>') + '<div style="font-weight:700;margin:4px 0 10px">' + esc(k.sja) + '</div>';
     if (detMode() === 'w' && !typed) h += '<div class="muted" style="margin-bottom:8px">あなたの文：（書いていません）</div>';
-    if (typed) { const d = diffWordsHtml(typed, k.s), same = d.same && (g !== 'rul' || rulExact(typed) === rulExact(k.s)); h += '<div class="muted">あなたの文' + (d.same ? '' : '（赤の取り消し線＝よけいな語・緑の下線＝足りない語）') + '</div><div style="font-size:15.5px;line-height:1.9;margin-bottom:8px">' + (same ? '<b style="color:var(--ok)">✓ 模範とぴったり同じ</b>' : d.same ? esc(typed) + '<div class="muted">単語は同じです。カンマ・ピリオド・大文字を、下の文とくらべてください。</div>' : d.html) + '</div>'; }
-    if (g === 'wpx') return h + '<div class="muted">模範の1文</div><div style="font-size:16.5px;line-height:1.8">' + keyHTML(k.s, [k]) + ' ' + spk(AUDIO.d(k), k.s) + '</div><div class="row" style="margin-top:8px"><span class="role">テンプレ' + esc(k.r) + '</span><span class="ken">' + tplHTML(k.g || k.m) + '</span><span class="kja">' + esc(k.ja) + '</span></div>';
-    if (g === 'rul') return h + '<div style="font-weight:700;margin-top:6px">' + esc(k.t) + '</div><div class="rng">' + rulX(k) + esc(k.ng) + '</div><div class="rok">✓ ' + keyHTML(k.s, [{ m: k.m, c: 'supk' }]) + ' ' + spk(AUDIO.d(k), k.s) + '</div><div class="why">💡 ' + esc(k.why) + '</div>';
+    /* 「英語をかくす」で隠すのは .det-en（模範の文・テンプレ・答えの語が緑で出る「あなたの文」）。代わりに .det-hid（🔊 は残す＝聞いて書ける）（2026-12-17） */
+    if (typed) { const d = detDiff(typed, k); h += '<div class="det-en"><div class="muted">あなたの文' + (d.same ? '' : '（赤の取り消し線＝よけいな語・緑の下線＝足りない語）') + '</div><div style="font-size:15.5px;line-height:1.9;margin-bottom:8px">' + d.html + '</div></div>'; }
+    const hid = '<div class="det-hid hidden muted" style="padding:8px 0">（答えの英語はかくしています）' + spk(AUDIO.d(k), k.s) + '</div>';
+    if (g === 'wpx') return h + '<div class="det-en"><div class="muted">模範の1文</div><div style="font-size:16.5px;line-height:1.8">' + keyHTML(k.s, [k]) + ' ' + spk(AUDIO.d(k), k.s) + '</div><div class="row" style="margin-top:8px"><span class="role">テンプレ' + esc(k.r) + '</span><span class="ken">' + tplHTML(k.g || k.m) + '</span><span class="kja">' + esc(k.ja) + '</span></div></div>' + hid + detCopyHtml();
+    if (g === 'rul') return h + '<div style="font-weight:700;margin-top:6px">' + esc(k.t) + '</div><div class="rng">' + rulX(k) + esc(k.ng) + '</div><div class="rok det-en">✓ ' + keyHTML(k.s, [{ m: k.m, c: 'supk' }]) + ' ' + spk(AUDIO.d(k), k.s) + '</div>' + hid + detCopyHtml() + '<div class="why">💡 ' + esc(k.why) + '</div>';
     const cls = g === 'sup' ? 'supk' : g === 'rsn' ? 'rsnk' : 'topk';
-    return h + '<div class="muted">模範の文</div><div style="font-size:16.5px;line-height:1.8">' + keyHTML(k.s, (k.ms || [k.m]).map(m => ({ m, c: cls }))) + ' ' + spk(AUDIO.d(k), k.s) + '</div><div class="row" style="margin-top:8px"><span class="ken">' + tplHTML(k.g || k.m) + '</span></div>' + (k.why ? '<div class="why">💡 ' + esc(k.why) + '</div>' : k.use ? '<div class="why">💡 ' + esc(k.use) + '</div>' : '');
+    return h + '<div class="det-en"><div class="muted">模範の文</div><div style="font-size:16.5px;line-height:1.8">' + keyHTML(k.s, (k.ms || [k.m]).map(m => ({ m, c: cls }))) + ' ' + spk(AUDIO.d(k), k.s) + '</div><div class="row" style="margin-top:8px"><span class="ken">' + tplHTML(k.g || k.m) + '</span></div></div>' + hid + detCopyHtml() + (k.why ? '<div class="why">💡 ' + esc(k.why) + '</div>' : k.use ? '<div class="why">💡 ' + esc(k.use) + '</div>' : '');
   },
   rateQ(Q) { const g = Q.it._g, f = detMode(); return g === 'wpx' ? '同じ内容を' + (f === 'w' ? '書けた' : '言えた') + 'ら①（ちがう言い方でも、写真に合っていればOK）' : g === 'rul' ? 'ルールの所が直っていれば①（ほかの正しい言い方でもOK）' : f === 'w' ? 'この形を使って書けたら①（ほかの単語はちがってもOK）' : '頭文字だけだった部分（答えでは色のマーカー）を言えたら①'; }
 };
+/* 書いた文と模範の文のちがい（語の単位）。ルールと書き写し（strict）はカンマ・ピリオド・大文字まで同じで「ぴったり」。
+   hide＝英語をかくしている間の「くらべる」：足りない語は □ にして答えの語を出さない（2026-12-17 使い手係） */
+function detDiff(typed, k, o) {
+  o = o || {};
+  const d = diffWordsHtml(typed, k.s), same = d.same && ((k._g !== 'rul' && !o.strict) || rulExact(typed) === rulExact(k.s));
+  const html = o.hide ? d.html.replace(/<span class="cmiss">[^<]*<\/span>/g, '<span class="cmiss">□</span>') : d.html;
+  return { same: d.same, exact: same, html: same ? '<b style="color:var(--ok)">✓ 模範とぴったり同じ</b>' : d.same ? esc(typed) + '<div class="muted">' + (o.hide ? '単語は同じです。カンマ・ピリオド・大文字のどこかがちがいます（「英語を見せる」でくらべられます）。' : '単語は同じです。カンマ・ピリオド・大文字を、' + (o.where || '下の文') + 'とくらべてください。') + '</div>' : html };
+}
+/* ✍️ 書き写す（答えの下・記録には入らない）＋ 英語をかくす（DET サイトの「写真」コーナーと同じ形・2026-12-17） */
+function detCopyHtml() {
+  return '<div class="cpy" id="detCpy"><div class="row"><b style="font-size:14.5px">✍️ 書き写す</b><button type="button" id="detTg" onclick="detHide()">英語をかくす</button></div>'
+    + '<textarea class="ta" id="detCp" style="min-height:76px" placeholder="模範の文を書き写す（英語をかくして、覚えて書くのもOK）" autocapitalize="sentences" spellcheck="false"></textarea>'
+    + '<div class="row" style="margin-top:6px"><button type="button" onclick="detCmp()">くらべる</button><span class="muted" style="font-size:12.5px">書き写しは記録に入りません</span></div><div id="detRes" style="margin-top:6px"></div></div>';
+}
+function detHide() {
+  const Q = V.q; if (!Q || !Q.revealed || Q.s !== 'd') return;
+  Q.hid = !Q.hid;
+  document.querySelectorAll('#qAns .det-en').forEach(e => e.classList.toggle('hidden', Q.hid));
+  document.querySelectorAll('#qAns .det-hid').forEach(e => e.classList.toggle('hidden', !Q.hid));
+  const b = $('#detTg'); if (b) { b.textContent = Q.hid ? '英語を見せる' : '英語をかくす'; b.classList.toggle('pri', Q.hid); }
+  const r = $('#detRes'); if (r && r.innerHTML) detCmp();   /* くらべた結果も、かくす・見せるに合わせて描き直す */
+}
+function detCmp() {
+  const Q = V.q, ta = $('#detCp'), el = $('#detRes'); if (!Q || Q.s !== 'd' || !ta || !el) return;
+  const v = ta.value.trim();
+  if (!v) { el.innerHTML = '<span class="muted">まだ何も書いていません</span>'; return; }
+  const d = detDiff(v, Q.it, { where: '模範の文', strict: true, hide: !!Q.hid });
+  el.innerHTML = (d.same ? '' : '<div class="muted" style="font-size:12.5px">' + (Q.hid ? '赤の取り消し線＝よけいな語・緑の□＝足りない語（英語をかくしている間は答えの語を出しません）' : '赤の取り消し線＝よけいな語・緑の下線＝足りない語') + '</div>') + '<div style="font-size:15.5px;line-height:1.9">' + d.html + '</div>';
+}
 function detHint() { const Q = V.q; if (!Q || Q.revealed) return; const k = Q.it, el = $('#detHint'), b = $('#detH'); if (!el) return; Q.hinted = true; el.innerHTML = (k._g === 'rul' ? 'ルール：' + esc(k.t) : k._g === 'wpx' ? '使う表現：<b>' + esc(k.ja) + '</b>' : '使う形：<span class="ken">' + tplHTML(k.g || k.m) + '</span>') + '<div class="muted">ヒントを見たので、②までで付けます（②＝×）</div>'; if (b) b.disabled = true; }
 
 /* ---- 表現メモ ---- */
