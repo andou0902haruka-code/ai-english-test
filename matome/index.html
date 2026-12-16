@@ -193,7 +193,7 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
 /* ============================================================
    まとめ学習アプリ — 純粋ロジック（画面・保存・通信を持たない）
    正本: .claude/skills_assets/matome/core.js
-   ・朝の回の配分（planMorning）・新規の割り振り（splitNew）・サイト別の選び方（pick*）
+   ・朝の回の配分（planMorning・pickMorningRev）・新規の割り振り（splitNew）・サイト別の選び方（pick*）
    ・回の組み立て（buildRound）・正答率と定着（statsFrom / pctAdj / isMastered）
    ・合流（merge）・古い回答の畳み込み（compact）
    node（test_core.js）とブラウザ（template.html に流し込む）の両方で動く。
@@ -263,13 +263,13 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     return out;
   };
 
-  /* ---------- 朝の回の配分 ---------- */
-  /* W＝直前の夜の×の数。W≥80 → 復習W・新規100−W。W<80 → R=100−(W+20)、復習=W+floor(R/2)、新規=20+floor(R/2)+(Rが奇数なら1) */
+  /* ---------- 朝の回の配分（2026-12-16） ---------- */
+  /* W＝直前の夜の×の数。×は全部復習。W<80 → 復習80（×W＋これまでに解いた問題から 80−W＝fill）・新規20。W≥80 → 復習W・新規100−W */
+  M.MORNING_REV = 80;
   M.planMorning = function (W) {
     W = Math.max(0, Math.min(100, W | 0));
-    if (W >= 80) return { rev: W, fromOk: 0, nw: 100 - W };
-    var R = 100 - (W + 20), half = Math.floor(R / 2);
-    return { rev: W + half, fromOk: half, nw: 20 + half + (R % 2 ? 1 : 0) };
+    if (W >= M.MORNING_REV) return { rev: W, fill: 0, nw: 100 - W };
+    return { rev: M.MORNING_REV, fill: M.MORNING_REV - W, nw: 100 - M.MORNING_REV };
   };
 
   /* ---------- 新規の割り振り ---------- */
@@ -373,8 +373,8 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
   /* ---------- 回の組み立て ----------
      opt = {
        no, kind:'am'|'pm',
-       prevNight: [{s,i,ok,pct}] | null,     朝（2回目以降）: 直前の夜の回の全問（ok＝○か・pct＝いまの正答率）
-       review: [{s,i,pct}],                  夜: このアプリで解いた全問題（サイトに今もあるもの）
+       prevNight: [{s,i,ok,pct}] | null,     朝: 直前の夜の回の全問（ok＝○か・pct＝いまの正答率）。×は全部復習に入る
+       review: [{s,i,pct}],                  夜・朝・復習だけの回: このアプリで解いた全問題（サイトに今もあるもの）
        allRev: 復習だけの回か（M.isAllRevRound(no)）。朝でも夜でも,
        cands: { v:[{i,wk,cz,sd}], g:[{i}], n:[{i,ch,no,sub}], d:[{i,g,tp}], p:[{i,wk,biz}] },  新規の候補（未解答・未削除）
        nsCh: 前の朝の章（夜の回のとき）,
@@ -392,23 +392,34 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
      足りないサイトの分はほかのサイトへ（must が無いときの数は splitNew(100) と同じになる） */
   M.ALLREV_FIRST = 11; M.ALLREV_FROM = 15; M.ALLREV_EVERY = 5;
   M.isAllRevRound = function (no) { return no === M.ALLREV_FIRST || (no >= M.ALLREV_FROM && no % M.ALLREV_EVERY === 0); };
-  M.pickAllRev = function (list, rng, must) {
-    var by = {}, q = {}, out = [], inMust = {}, left = 100;
-    must = sortByPct(must || [], rng).slice(0, 100);
+  /* must（前の夜の×）を全部先に入れ、残りを pool から正答率の低い順で、数の少ないサイトから1問ずつ足して total 問にする（5サイトをなるべく同じ数に・
+     ×が多いサイトはそのまま・足りないサイトの分はほかのサイトへ）。サイトの中は × → 正答率の低い順（同じならランダム）。pool が尽きたら total より少ない */
+  function fillBalanced(must, pool, total, rng) {
+    var by = {}, q = {}, out = [], inMust = {}, left = total;
+    must = sortByPct(must || [], rng).slice(0, total);
     must.forEach(function (x) { inMust[M.key(x.s, x.i)] = 1; });
-    var weak = sortByPct((list || []).filter(function (x) { return x.pct != null && x.pct <= 80 && !inMust[M.key(x.s, x.i)]; }), rng);
+    var rest = sortByPct((pool || []).filter(function (x) { return !inMust[M.key(x.s, x.i)]; }), rng);
     M.SITES.forEach(function (s) {
       var own = function (x) { return x.s === s; }, ng = must.filter(own);
-      by[s] = ng.concat(weak.filter(own)); q[s] = ng.length; left -= ng.length;
+      by[s] = ng.concat(rest.filter(own)); q[s] = ng.length; left -= ng.length;
     });
     while (left > 0) {
       var to = null;
       M.SITES.forEach(function (s) { if (q[s] < by[s].length && (to == null || q[s] < q[to])) to = s; });
-      if (to == null) break;   /* 定着していない問題が尽きた＝回は短くなる */
+      if (to == null) break;   /* 候補が尽きた */
       q[to]++; left--;
     }
     M.SITES.forEach(function (s) { out = out.concat(by[s].slice(0, q[s])); });
     return out;
+  }
+  /* 復習だけの回: 候補は定着していない問題（正答率80%以下）だけ・100問 */
+  M.pickAllRev = function (list, rng, must) {
+    return fillBalanced(must, (list || []).filter(function (x) { return x.pct != null && x.pct <= 80; }), 100, rng);
+  };
+  /* ふつうの朝（2026-12-16）: 前の夜の×を全部＋これまでに解いた問題（list＝夜の復習と同じ候補・定着ずみも含む）から正答率の低い順で、合わせて planMorning の rev 問 */
+  M.pickMorningRev = function (list, rng, wrong) {
+    wrong = wrong || [];
+    return fillBalanced(wrong, list, M.planMorning(wrong.length).rev, rng);
   };
   M.buildRound = function (opt) {
     var rng = opt.rng || M.rng(opt.seed), cands = opt.cands || {}, kind = opt.kind;
@@ -417,18 +428,19 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     var allRev = opt.allRev ? M.pickAllRev(opt.review, rng, (opt.prevNight || []).filter(function (x) { return !x.ok; })) : [];
     if (allRev.length) {
       review = allRev; nw = 0;
-    } else if (kind === 'am' && opt.prevNight && opt.prevNight.length) {
-      var wrong = opt.prevNight.filter(function (x) { return !x.ok; });
-      var oks = sortByPct(opt.prevNight.filter(function (x) { return x.ok; }), rng);
+    } else if (kind === 'am') {
+      /* 朝（2026-12-16）: 前の夜の×を全部先に。80問に満たなければ、これまでに解いた問題から正答率の低い順（5サイトをならす）で80問まで。新規20（W≥80なら100−W）。
+         解いた問題が足りず80問に届かなければ、その分は新規で埋めて100問にする */
+      var wrong = (opt.prevNight || []).filter(function (x) { return !x.ok; });
       plan = M.planMorning(wrong.length);
-      review = wrong.concat(oks.slice(0, plan.fromOk));
+      review = M.pickMorningRev(opt.review, rng, wrong);
       nw = 100 - review.length;
     } else if (kind === 'pm') {
       review = sortByPct(opt.review || [], rng).slice(0, 25);
       nw = 100 - review.length;
-      plan = { rev: 25, fromOk: 0, nw: 75 };
+      plan = { rev: 25, fill: 0, nw: 75 };
     } else {
-      plan = { rev: 0, fromOk: 0, nw: 100 };
+      plan = { rev: 0, fill: 0, nw: 100 };
     }
     /* 復習はジャンル順にまとめる（同じサイトの中は選んだ順＝×→正答率の低い順） */
     review = review.map(function (x, i) { return { x: x, i: i }; })
@@ -1548,7 +1560,7 @@ function nextDesc() {
   if (M.nextAllRev(ST)) return M.nextKind(ST) === 'am'
     ? '復習だけの回＝新規なし。直前の夜で×だった問題を全部＋定着していない問題（正答率80%以下）を正答率の低い順に、合わせて100問'
     : '復習だけの回＝新規なし。定着していない問題（正答率80%以下）を、5サイト20問ずつ・正答率の低い順に100問';
-  return M.nextKind(ST) === 'pm' ? '夜＝復習25問（正答率の低い順）＋新規75問' : '朝＝直前の夜で×だった問題を全部＋○から正答率の低い順＋新規';
+  return M.nextKind(ST) === 'pm' ? '夜＝復習25問（正答率の低い順）＋新規75問' : '朝＝直前の夜で×だった問題を全部＋これまでに解いた問題を正答率の低い順（5サイトからバランスよく）で、復習80問＋新規20問（×が80問以上なら×を全部＋残りが新規）';
 }
 /* ホームの案内。shown＝すでに nextDesc() で復習だけの回の説明を出している（二重に出さない） */
 function allRevNote(shown) { const a = M.nextAllRevAt(ST); return M.nextAllRev(ST) && shown ? '' : '<div class="muted" id="allRevNote" style="margin-top:6px">📌 次の復習だけの回（新規なし）は 第' + a.no + '回（' + kindName(a.k) + '）</div>'; }
@@ -1584,7 +1596,7 @@ function renderHome() {
   /* 定着 */
   h += '<div class="card"><h2>🏆 定着</h2><div class="grid2"><div class="stat"><b style="color:var(--ok)">' + mc.mastered + '</b><span>定着した問題（正答率80%超）</span></div><div class="stat"><b style="color:var(--mid)">' + mc.weak + '</b><span>まだ（80%以下）</span></div></div>'
     + '<div class="muted" style="margin-top:8px">○は①だけ。正答率＝○÷解いた回数（朝・夜・このコーナーを全部数える）。80%を超えたら「定着」＝1回目で○なら、その時点で定着です。90%以上は100%として数えます。</div>'
-    + (mc.weak ? '<div class="row" style="margin-top:10px"><span class="muted">定着率を上げる：</span>' + [10, 20, 30].filter(n => n < mc.weak).concat([0]).map(n => '<button onclick="startWeak(' + n + ')">' + (n ? n + '問' : 'ぜんぶ（' + mc.weak + '）') + '</button>').join('') + '</div><div class="muted" style="margin-top:4px">正答率の低い順。ここで解いた分も正答率に入ります（朝・夜の回には影響しません）。</div>' : '<div class="muted" style="margin-top:8px">まだ（80%以下）の問題が出たら、ここから練習できます。</div>')
+    + (mc.weak ? '<div class="row" style="margin-top:10px"><span class="muted">定着率を上げる：</span>' + [10, 20, 30].filter(n => n < mc.weak).concat([0]).map(n => '<button onclick="startWeak(' + n + ')">' + (n ? n + '問' : 'ぜんぶ（' + mc.weak + '）') + '</button>').join('') + '</div><div class="muted" style="margin-top:4px">正答率の低い順。ここで解いた分も正答率に入ります（朝・夜の回は進みません。次の回の復習の選び方には使われます）。</div>' : '<div class="muted" style="margin-top:8px">まだ（80%以下）の問題が出たら、ここから練習できます。</div>')
     + '</div>';
   /* お気に入り */
   h += favCardHtml();
@@ -1619,7 +1631,7 @@ function favCardHtml() {
   const by = {}; keys.forEach(k => { by[k[0]] = (by[k[0]] || 0) + 1; });
   h += '<div class="row" style="margin-bottom:8px">' + SITES.filter(s => by[s]).map(s => '<span class="chip s-' + s + '">' + SITE_ICON[s] + ' ' + esc(SITE_NAME[s]) + ' ' + by[s] + '</span>').join('') + '</div>'
     + '<div class="row"><span class="muted">解く：</span>' + [10, 20, 30].filter(n => n < keys.length).concat([0]).map(n => '<button onclick="startFav(' + n + ')">' + (n ? n + '問' : 'ぜんぶ（' + keys.length + '）') + '</button>').join('') + '</div>'
-    + '<div class="muted" style="margin-top:4px">ランダムに出ます。ここで解いた分も正答率に入ります（朝・夜の回には影響しません）。' + (sid() ? (favPending().length ? '<br>元のサイトへまだ送れていない ☆ が ' + favPending().length + ' 件あります（つながると送り直します）。<button type="button" class="btn-mini" onclick="flushFavQ()">今すぐ送る</button>' : '') : '合言葉が無いので、元のサイトのお気に入りには入っていません（合言葉を入れると送ります）。') + '</div>'
+    + '<div class="muted" style="margin-top:4px">ランダムに出ます。ここで解いた分も正答率に入ります（朝・夜の回は進みません。次の回の復習の選び方には使われます）。' + (sid() ? (favPending().length ? '<br>元のサイトへまだ送れていない ☆ が ' + favPending().length + ' 件あります（つながると送り直します）。<button type="button" class="btn-mini" onclick="flushFavQ()">今すぐ送る</button>' : '') : '合言葉が無いので、元のサイトのお気に入りには入っていません（合言葉を入れると送ります）。') + '</div>'
     + '<details class="fold"><summary>一覧（' + keys.length + '件）</summary><ul class="favlist">' + keys.map(k => { const i = k.indexOf(':'), s = k.slice(0, i), id = k.slice(i + 1), L = itemLabel(s, id); return '<li><span class="chip s-' + s + '">' + SITE_ICON[s] + '</span><span class="fl"><b>' + esc(L.en) + '</b><span class="muted">' + esc(L.ja) + '</span></span>' + favBtnHtml(s, id) + '</li>'; }).join('') + '</ul></details>';
   return h + '</div>';
 }
