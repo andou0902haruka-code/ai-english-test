@@ -165,6 +165,17 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
 .favb{border:none;background:transparent;font-size:24px;line-height:1;padding:0 4px;color:#cbd5e0;cursor:pointer} .favb.on{color:#ecc94b}
 .favlist{list-style:none;padding:0;margin:8px 0 0} .favlist li{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px} .favlist li:last-child{border-bottom:none}
 .favlist .fl{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.45} .favlist .fl b{font-weight:600;word-break:break-word} .favlist .fl .muted{font-size:12px}
+/* ---- ジャンルをえらぶ・解いた問題の一覧（2026-12-16） ---- */
+.sub-h{font-size:14px;font-weight:700;margin:14px 0 2px;padding-top:10px;border-top:1px dashed var(--line)}
+.gsel{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.gsel button{font-size:13px;padding:6px 11px;border-radius:999px;color:var(--sub);background:var(--card);line-height:1.35}
+.gsel button small{font-size:11.5px;margin-left:1px}
+.gsel button.on{font-weight:700}
+.gsel button.on.s-v{background:var(--v-bg);color:var(--v);border-color:var(--v)} .gsel button.on.s-g{background:var(--g-bg);color:var(--g);border-color:var(--g)} .gsel button.on.s-n{background:var(--n-bg);color:var(--n);border-color:var(--n)} .gsel button.on.s-d{background:var(--d-bg);color:var(--d);border-color:var(--d)} .gsel button.on.s-p{background:var(--p-bg);color:var(--p);border-color:var(--p)}
+.gsel button.all{border-style:dashed}
+.ls-q{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.ls-sort{font:inherit;font-size:14px;padding:7px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.favlist .ls-meta{font-size:12px;color:var(--sub)} .ls-meta .okc{color:var(--ok);font-weight:700} .ls-meta .midc{color:var(--mid);font-weight:700}
 /* ---- 英単語ノートのカード（答えのあと・サイトと同じ見た目） ---- */
 :root{--pur:#6b46c1;--pur-bg:#f3ecff;--pur-line:#d6bcfa;--grn:#2f855a;--grn-bg:#e9f7ef;--gld:#b7791f;--gld-bg:#fffbea;--red2:#c53030;--red2-bg:#fff5f5;--txt2:#4a5568;--chipbg:#fff}
 @media (prefers-color-scheme:dark){:root{--pur:#c4b5fd;--pur-bg:#2a2140;--pur-line:#5b4a8a;--grn:#6ee7a8;--grn-bg:#163826;--gld:#f0c060;--gld-bg:#3a2f14;--red2:#f07a6f;--red2-bg:#3a2222;--txt2:#c5cbd6;--chipbg:#1d2128}}
@@ -524,20 +535,39 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
 
   /* ---------- 定着率を上げるコーナー ---------- */
   /* 正答率80%以下（定着していない）の解いた問題を、低い順（同じならランダム）に n 件 */
-  M.pickWeak = function (stats, n, rng, exists) {
+  /* sites（2026-12-16）: えらんだジャンル（サイト）の配列。渡せばそのサイトの問題だけ（複数可）。無ければ全部 */
+  M.siteOfKey = function (k) { return String(k).slice(0, String(k).indexOf(':')); };
+  var inSites = function (k, sites) { return !sites || sites.indexOf(M.siteOfKey(k)) >= 0; };
+  M.pickWeak = function (stats, n, rng, exists, sites) {
     var list = Object.keys(stats).filter(function (k) {
-      var s = stats[k]; return s.n > 0 && !M.isMastered(s.ok, s.n) && (!exists || exists(k));
+      var s = stats[k]; return s.n > 0 && !M.isMastered(s.ok, s.n) && inSites(k, sites) && (!exists || exists(k));
     }).map(function (k) { var s = stats[k]; return { k: k, pct: M.pctAdj(s.ok, s.n) }; });
     list = sortByPct(list, rng);
     return (n ? list.slice(0, n) : list).map(function (x) { return x.k; });
   };
+  /* by＝サイトごとの { mastered, weak }（ジャンルをえらぶボタンの数・2026-12-16） */
   M.masteryCounts = function (stats, exists) {
-    var m = 0, w = 0;
+    var m = 0, w = 0, by = {};
+    M.SITES.forEach(function (s) { by[s] = { mastered: 0, weak: 0 }; });
     Object.keys(stats).forEach(function (k) {
       var s = stats[k]; if (!(s.n > 0) || (exists && !exists(k))) return;
-      if (M.isMastered(s.ok, s.n)) m++; else w++;
+      var b = by[M.siteOfKey(k)] || { mastered: 0, weak: 0 };
+      if (M.isMastered(s.ok, s.n)) { m++; b.mastered++; } else { w++; b.weak++; }
     });
-    return { mastered: m, weak: w };
+    return { mastered: m, weak: w, by: by };
+  };
+  /* 解いた問題の一覧（2026-12-16）: 解いた問題ごとに { k, s, i, n, ok, pct, mastered, last（最後に解いた時刻） }。
+     last は ans の t の一番新しいもの（畳んだ分は tally の基準時刻）。exists(k) を渡すとサイトに無い問題は外す */
+  M.solvedRows = function (st, exists) {
+    var stats = M.statsFrom(st), last = {}, out = [];
+    Object.keys((st && st.tally) || {}).forEach(function (k) { last[k] = ms(st.tally[k][2]); });
+    Object.keys((st && st.ans) || {}).forEach(function (e) { var a = st.ans[e]; if (!a || !a.s) return; var k = M.key(a.s, a.i); if (ms(a.t) > (last[k] || 0)) last[k] = ms(a.t); });
+    Object.keys(stats).forEach(function (k) {
+      var s = stats[k]; if (!(s.n > 0) || (exists && !exists(k))) return;
+      var c = String(k).indexOf(':');
+      out.push({ k: k, s: k.slice(0, c), i: k.slice(c + 1), n: s.n, ok: s.ok, pct: M.pctAdj(s.ok, s.n), mastered: M.isMastered(s.ok, s.n), last: last[k] || 0 });
+    });
+    return out;
   };
 
   /* ---------- 記録の形・合流・畳み込み ---------- */
@@ -545,8 +575,8 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
   M.empty = function () { return { v: 2, rounds: {}, ans: {}, tally: {}, cfg: { t: 0 }, fav: {} }; };
   M.favKeys = function (st) { var f = (st && st.fav) || {}; return Object.keys(f).filter(function (k) { return f[k] && f[k].on; }); };
   /* お気に入りから n 件（0＝全部）をランダムに。exists(k) を渡すとサイトに無い問題は外す */
-  M.pickFav = function (st, n, rng, exists) {
-    var ks = M.favKeys(st).filter(function (k) { return !exists || exists(k); });
+  M.pickFav = function (st, n, rng, exists, sites) {
+    var ks = M.favKeys(st).filter(function (k) { return inSites(k, sites) && (!exists || exists(k)); });
     ks = M.shuffle(ks, rng || M.rng());
     return n ? ks.slice(0, n) : ks;
   };
@@ -557,7 +587,7 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     st.ans[eid] = { r: a.r | 0, s: a.s, i: String(a.i), p: a.p | 0, ok: M.okOf(a.p), t: old ? old.t : (a.t || Date.now()), u: a.u || a.t || Date.now() };
     return st.ans[eid];
   };
-  /* 合流: ans は eid ごと（u 新しい方）／rounds は同じ番号なら t が早い方（負けた回の ans は r=0）／tally は基準新しい方／cfg は t 新しい方／fav は問題ごとに t 新しい方 */
+  /* 合流: ans は eid ごと（u 新しい方）／rounds は同じ番号なら t が早い方（負けた回の ans は r=0）／tally は基準新しい方／cfg は項目ごとに新しい方／fav は問題ごとに t 新しい方 */
   M.merge = function (a, b) {
     a = a || M.empty(); b = b || M.empty();
     var out = M.empty();
@@ -604,9 +634,17 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
       if (x.r && loserItems[String(x.r)] && loserItems[String(x.r)](k)) x.r = 0;   /* 負けた回の回答＝定着コーナー扱い */
       out.ans[e] = x;
     });
-    /* cfg */
-    var ca = a.cfg || { t: 0 }, cb = b.cfg || { t: 0 };
-    out.cfg = (ms(cb.t) > ms(ca.t)) ? Object.assign({}, cb) : Object.assign({}, ca);
+    /* cfg: 項目ごとに新しい方（2026-12-16 テスト係）。ts＝項目ごとの変えた時刻。ts の無い古い記録は cfg.t をその項目の時刻とみなす。
+       前は丸ごと t の新しい方＝2台でほぼ同時に別の設定（ジャンルのボタンと DET 書く/言う など）を変えると片方が消えた */
+    var ca = a.cfg || { t: 0 }, cb = b.cfg || { t: 0 }, va = ca.v || {}, vb = cb.v || {}, ta = ca.ts || {}, tb = cb.ts || {}, ck = {};
+    [va, vb, ta, tb].forEach(function (o) { Object.keys(o).forEach(function (k) { ck[k] = 1; }); });
+    var cv = {}, cts = {}, at = function (v, ts, c, k) { return ms(ts[k] != null ? ts[k] : (Object.prototype.hasOwnProperty.call(v, k) ? c.t : 0)); };
+    Object.keys(ck).sort().forEach(function (k) {
+      var xa = at(va, ta, ca, k), xb = at(vb, tb, cb, k), useB = xb > xa, src = useB ? vb : va;
+      if (Object.prototype.hasOwnProperty.call(src, k)) cv[k] = src[k];
+      if (useB ? xb : xa) cts[k] = useB ? xb : xa;
+    });
+    out.cfg = { t: Math.max(ms(ca.t), ms(cb.t)), v: cv, ts: cts };
     /* fav（お気に入り）: 問題ごとに t が新しい方（外したのも t 付きで伝わる） */
     var fa = a.fav || {}, fb = b.fav || {}, fk = {};
     Object.keys(fa).concat(Object.keys(fb)).forEach(function (k) { fk[k] = 1; });
@@ -766,7 +804,8 @@ function load() { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'
 function save() { try { localStorage.setItem(KEY, JSON.stringify(ST)); } catch (e) {} }
 function stats() { return M.statsFrom(ST); }
 function cfg() { return (ST.cfg && ST.cfg.v) || {}; }
-function setCfg(k, v) { ST.cfg = ST.cfg || { t: 0 }; ST.cfg.v = Object.assign({}, ST.cfg.v || {}); ST.cfg.v[k] = v; ST.cfg.t = Date.now(); save(); schedulePush(); }
+/* ts＝項目ごとの変えた時刻（合流は項目ごとに新しい方・2026-12-16） */
+function setCfg(k, v) { const now = Date.now(); ST.cfg = ST.cfg || { t: 0 }; ST.cfg.v = Object.assign({}, ST.cfg.v || {}); ST.cfg.v[k] = v; ST.cfg.ts = Object.assign({}, ST.cfg.ts || {}); ST.cfg.ts[k] = now; ST.cfg.t = now; save(); schedulePush(); }
 const detMode = () => cfg().det === 's' ? 's' : 'w';            /* DET 書く(w)／言う(s) */
 const autoSpeak = () => cfg().speak !== 0;                        /* 答え合わせで自動読み上げ */
 
@@ -1541,7 +1580,8 @@ function pnHintBox() {
 const R = { v: R_v, g: R_g, n: R_n, d: R_d, p: R_p };
 /* ================= 画面の状態と進み方 ================= */
 const V = { view: 'home', run: null, q: null };
-/* run = { kind:'round'|'weak'|'prac', no, items:[[s,i,meta]], idx, prac, res:[{s,i,ok,pct}], back } */
+/* run = { kind:'round'|'weak'|'fav'|'prac', no, items:[[s,i,meta]], idx, prac, res:[{s,i,ok,pct}], back }
+   prac＝「もう一度」。2026-12-16 から記録する（r=0＝正答率に入る・回の○×と次の朝の×は変わらない・SNSゲートの問数には数えない） */
 function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 function clearToasts() { document.querySelectorAll('.toast').forEach(t => t.remove()); }
 function go(view) { stopAud(); clearToasts(); V.view = view; if (view === 'home') { V.run = null; V.q = null; } render(); window.scrollTo(0, 0); }
@@ -1549,6 +1589,7 @@ function render() {
   if (V.view === 'home') renderHome();
   else if (V.view === 'q') renderQ();
   else if (V.view === 'result') renderResult();
+  else if (V.view === 'list') renderList();
   /* 'msg'（出せない問題の知らせ）は描き直さない */
 }
 const kindName = k => k === 'am' ? '朝' : '夜';
@@ -1571,7 +1612,7 @@ function renderHome() {
   const st = stats(), no = M.currentNo(ST), r = no ? ST.rounds[String(no)] : null;
   if (r && r.items && !r.sum) markDoneIfFinished(no);
   const left = no ? M.roundLeft(ST, no, EX) : 0;
-  const mc = M.masteryCounts(st, DT.d.v && DT.d.g && DT.d.n && DT.d.d && DT.d.p ? existsKey : null);
+  const mc = M.masteryCounts(st, countKey);
   let h = '';
   /* 今の回 */
   h += '<div class="card"><h2>📅 今の回</h2>';
@@ -1593,11 +1634,10 @@ function renderHome() {
   }
   if (r) h += allRevNote(!(left > 0 && !(+r.done || 0)));
   h += '</div>';
-  /* 定着 */
-  h += '<div class="card"><h2>🏆 定着</h2><div class="grid2"><div class="stat"><b style="color:var(--ok)">' + mc.mastered + '</b><span>定着した問題（正答率80%超）</span></div><div class="stat"><b style="color:var(--mid)">' + mc.weak + '</b><span>まだ（80%以下）</span></div></div>'
-    + '<div class="muted" style="margin-top:8px">○は①だけ。正答率＝○÷解いた回数（朝・夜・このコーナーを全部数える）。80%を超えたら「定着」＝1回目で○なら、その時点で定着です。90%以上は100%として数えます。</div>'
-    + (mc.weak ? '<div class="row" style="margin-top:10px"><span class="muted">定着率を上げる：</span>' + [10, 20, 30].filter(n => n < mc.weak).concat([0]).map(n => '<button onclick="startWeak(' + n + ')">' + (n ? n + '問' : 'ぜんぶ（' + mc.weak + '）') + '</button>').join('') + '</div><div class="muted" style="margin-top:4px">正答率の低い順。ここで解いた分も正答率に入ります（朝・夜の回は進みません。次の回の復習の選び方には使われます）。</div>' : '<div class="muted" style="margin-top:8px">まだ（80%以下）の問題が出たら、ここから練習できます。</div>')
-    + '</div>';
+  /* 定着（ジャンルをえらんで「定着率を上げる」） */
+  h += weakCardHtml(mc);
+  /* 解いた問題の一覧（検索） */
+  if (mc.mastered + mc.weak) h += '<div class="card"><h2>🔎 解いた問題</h2><div class="muted">このアプリで解いた ' + (mc.mastered + mc.weak) + '問の一覧です。英語・日本語で探せます（ジャンル・定着／まだ・並び順もえらべます）。</div><div style="margin-top:10px"><button class="big" onclick="openList()">一覧を見る・探す</button></div></div>';
   /* お気に入り */
   h += favCardHtml();
   /* 設定 */
@@ -1628,12 +1668,48 @@ function favCardHtml() {
   const keys = M.favKeys(ST).filter(k => { const i = k.indexOf(':'); return !DT.d[k.slice(0, i)] || existsKey(k); }).sort((a, b) => (+f[b].t || 0) - (+f[a].t || 0));
   let h = '<div class="card" id="favCard"><h2>⭐ お気に入り</h2>';
   if (!keys.length) return h + '<div class="muted">問題の画面の右上の ☆ を押すと、ここに集まります。合言葉があれば、元のサイト（英単語ノート・Gimmy英作文・Nextstage問題集・DET・表現メモ）のお気に入りにも同時に入ります。</div></div>';
-  const by = {}; keys.forEach(k => { by[k[0]] = (by[k[0]] || 0) + 1; });
-  h += '<div class="row" style="margin-bottom:8px">' + SITES.filter(s => by[s]).map(s => '<span class="chip s-' + s + '">' + SITE_ICON[s] + ' ' + esc(SITE_NAME[s]) + ' ' + by[s] + '</span>').join('') + '</div>'
-    + '<div class="row"><span class="muted">解く：</span>' + [10, 20, 30].filter(n => n < keys.length).concat([0]).map(n => '<button onclick="startFav(' + n + ')">' + (n ? n + '問' : 'ぜんぶ（' + keys.length + '）') + '</button>').join('') + '</div>'
+  const by = {}; keys.forEach(k => { const s = M.siteOfKey(k); by[s] = (by[s] || 0) + 1; });
+  const sel = gSites('fv'), on = s => sel.indexOf(s) >= 0, nSel = keys.filter(k => on(M.siteOfKey(k))).length;
+  h += '<div class="muted">解くジャンル（いくつでも・数は ☆ の数）</div>' + genreRowHtml(SITES.filter(s => by[s]), by, on, s => "gToggle('fv','" + s + "')", "gAll('fv')")
+    + (nSel ? '<div class="row" style="margin-top:8px"><span class="muted">解く：</span>' + [10, 20, 30].filter(n => n < nSel).concat([0]).map(n => '<button onclick="startFav(' + n + ')">' + (n ? n + '問' : 'ぜんぶ（' + nSel + '）') + '</button>').join('') + '</div>' : '<div class="note">解くジャンルを1つ以上えらんでください。</div>')
     + '<div class="muted" style="margin-top:4px">ランダムに出ます。ここで解いた分も正答率に入ります（朝・夜の回は進みません。次の回の復習の選び方には使われます）。' + (sid() ? (favPending().length ? '<br>元のサイトへまだ送れていない ☆ が ' + favPending().length + ' 件あります（つながると送り直します）。<button type="button" class="btn-mini" onclick="flushFavQ()">今すぐ送る</button>' : '') : '合言葉が無いので、元のサイトのお気に入りには入っていません（合言葉を入れると送ります）。') + '</div>'
     + '<details class="fold"><summary>一覧（' + keys.length + '件）</summary><ul class="favlist">' + keys.map(k => { const i = k.indexOf(':'), s = k.slice(0, i), id = k.slice(i + 1), L = itemLabel(s, id); return '<li><span class="chip s-' + s + '">' + SITE_ICON[s] + '</span><span class="fl"><b>' + esc(L.en) + '</b><span class="muted">' + esc(L.ja) + '</span></span>' + favBtnHtml(s, id) + '</li>'; }).join('') + '</ul></details>';
   return h + '</div>';
+}
+/* 定着のカード（2026-12-16 ジャンルをえらんで「定着率を上げる」）。mc＝M.masteryCounts の結果（by にサイトごとの数） */
+function weakCardHtml(mc) {
+  mc = mc || M.masteryCounts(stats(), countKey);
+  let h = '<div class="card" id="weakCard"><h2>🏆 定着</h2><div class="grid2"><div class="stat"><b style="color:var(--ok)">' + mc.mastered + '</b><span>定着した問題（正答率80%超）</span></div><div class="stat"><b style="color:var(--mid)">' + mc.weak + '</b><span>まだ（80%以下）</span></div></div>'
+    + '<div class="muted" style="margin-top:8px">○は①だけ。正答率＝○÷解いた回数（朝・夜・このコーナー・お気に入り・もう一度を全部数える）。80%を超えたら「定着」＝1回目で○なら、その時点で定着です。90%以上は100%として数えます。</div>';
+  if (!mc.weak) return h + '<div class="muted" style="margin-top:8px">まだ（80%以下）の問題が出たら、ここから練習できます。</div></div>';
+  const by = {}; SITES.forEach(s => { by[s] = mc.by[s].weak; });
+  const sel = gSites('wk'), on = s => sel.indexOf(s) >= 0, n = SITES.filter(on).reduce((a, s) => a + by[s], 0);
+  h += '<div class="sub-h">定着率を上げる</div><div class="muted">解くジャンル（いくつでも・数は まだの問題）</div>' + genreRowHtml(SITES.filter(s => by[s]), by, on, s => "gToggle('wk','" + s + "')", "gAll('wk')")
+    + (n ? '<div class="row" style="margin-top:8px"><span class="muted">解く：</span>' + [10, 20, 30].filter(k => k < n).concat([0]).map(k => '<button onclick="startWeak(' + k + ')">' + (k ? k + '問' : 'ぜんぶ（' + n + '）') + '</button>').join('') + '</div>' : '<div class="note">解くジャンルを1つ以上えらんでください。</div>')
+    + '<div class="muted" style="margin-top:4px">正答率の低い順。ここで解いた分も正答率に入ります（朝・夜の回は進みません。次の回の復習の選び方には使われます）。</div>';
+  return h + '</div>';
+}
+/* ---------- ジャンル（サイト）をえらぶ（2026-12-16・いくつでも） ----------
+   定着率を上げる（wk）・お気に入り（fv）は、えらばなかったサイトを cfg の wkOff / fvOff に残す（PC・スマホで同じ・はじめは全部えらんだ状態）。
+   一覧（V.ls.off）はその場だけ */
+const allLoaded = () => SITES.every(s => !!DT.d[s]);
+/* 数えるときの「ある」: 読めたサイトはデータにある問題だけ・まだ読めていないサイトの問題は「ある」扱い（テスト係 2026-12-16） */
+const countKey = k => { const s = M.siteOfKey(k); return !DT.d[s] || existsKey(k); };
+const failedSites = () => SITES.filter(s => !DT.d[s] && DT.err[s]);
+function gOff(key) { const o = cfg()[key + 'Off']; return Array.isArray(o) ? o : []; }
+function gSites(key) { const off = gOff(key); return SITES.filter(s => off.indexOf(s) < 0); }
+function gToggle(key, s) { const off = gOff(key).slice(), j = off.indexOf(s); if (j >= 0) off.splice(j, 1); else off.push(s); setCfg(key + 'Off', off); repaintGenre(key); }
+function gAll(key) { setCfg(key + 'Off', []); repaintGenre(key); }
+function repaintGenre(key) {
+  if (V.view !== 'home') return;
+  if (key === 'fv') return repaintFavCard();
+  const el = $('#weakCard'); if (el) el.outerHTML = weakCardHtml(); else render();
+}
+/* shown＝出すサイト・cnt[s]＝数・on(s)＝えらんでいるか・tog(s)／all＝押したときの JS。えらんでいるボタンは色つき＋✓ */
+function genreRowHtml(shown, cnt, on, tog, all) {
+  if (!shown.length) return '';
+  return '<div class="gsel" role="group" aria-label="ジャンル">' + shown.map(s => '<button type="button" class="g s-' + s + (on(s) ? ' on' : '') + '" aria-pressed="' + (on(s) ? 'true' : 'false') + '" onclick="' + tog(s) + '">' + (on(s) ? '✓ ' : '') + SITE_ICON[s] + ' ' + esc(SITE_NAME[s]) + ' <small>' + (cnt[s] || 0) + '</small></button>').join('')
+    + (shown.every(on) ? '' : '<button type="button" class="g all" onclick="' + all + '">すべて</button>') + '</div>';
 }
 const favBtnHtml = (s, i) => { const on = isFav(s, i); return '<button type="button" class="favb' + (on ? ' on' : '') + '" data-fav="' + favKey(s, i) + '" data-s="' + s + '" data-i="' + esc(String(i)) + '" onclick="favClick(this)" aria-label="' + (on ? 'お気に入りから外す' : 'お気に入りに入れる') + '">' + (on ? '★' : '☆') + '</button>'; };
 function favClick(b) { toggleFav(b.getAttribute('data-s'), b.getAttribute('data-i')); }
@@ -1641,9 +1717,9 @@ function favClick(b) { toggleFav(b.getAttribute('data-s'), b.getAttribute('data-
 async function startFav(n) {
   $('#app').innerHTML = '<div class="card"><div class="muted">問題データを読んでいます…</div></div>';
   await loadAll(false);
-  const keys = M.pickFav(ST, n, M.rng('f|' + Date.now()), existsKey);
-  const unread = M.favKeys(ST).filter(k => !DT.d[k.slice(0, k.indexOf(':'))]);   /* 読めていないサイトの分は消えたのではなく出せないだけ（2026-12-10 テスト係） */
-  if (!keys.length) { go('home'); return toast(unread.length ? '読み込めていないサイトのお気に入り（' + unread.length + '件）は、今は出せません' : 'お気に入りの問題がありません'); }
+  const sites = gSites('fv'), keys = M.pickFav(ST, n, M.rng('f|' + Date.now()), existsKey, sites);
+  const unread = M.favKeys(ST).filter(k => sites.indexOf(M.siteOfKey(k)) >= 0 && !DT.d[M.siteOfKey(k)]);   /* 読めていないサイトの分は消えたのではなく出せないだけ（2026-12-10 テスト係） */
+  if (!keys.length) { go('home'); return toast(unread.length ? '読み込めていないサイトのお気に入り（' + unread.length + '件）は、今は出せません' : 'えらんだジャンルのお気に入りの問題がありません'); }
   if (unread.length) toast('読み込めていないサイトの ' + unread.length + ' 件は入っていません');
   V.run = { kind: 'fav', no: 0, items: keys.map(k => { const i = k.indexOf(':'); return [k.slice(0, i), k.slice(i + 1), {}]; }), idx: 0, prac: false, res: [] };
   V.view = 'q'; renderQ(); window.scrollTo(0, 0);
@@ -1723,15 +1799,19 @@ function markDoneIfFinished(no) {
 /* 記録が外から変わったあと（ほかの端末からの合流・同じ端末の別タブ）に、いまの画面を記録に合わせる */
 function syncRunToState() {
   if (V.view === 'home' || V.view === 'result') return render();
+  if (V.view === 'list') return renderListBody();
   if (V.view !== 'q' || !V.run) return;
-  const base = V.run.prac && V.run.back ? V.run.back.run : V.run;
+  let base = V.run; while (base && base.prac && base.back) base = base.back.run;   /* もう一度の入れ子でも、もとの回をたどる */
   if (!base || base.kind !== 'round') return;
   const r = ST.rounds[String(base.no)];
   if (!r || !r.items || r.sum) { go('home'); return toast('この回はほかの端末で片づいていました'); }
   if (JSON.stringify(r.items) !== JSON.stringify(base.items)) {
     /* 2台が別々に同じ回番号を始めた＝先に始めた方の回に合わせる（負けた回の答えは定着コーナー扱いで残る） */
     base.items = r.items; toast('ほかの端末で先に始めた回に合わせました');
-    if (V.run.prac) return;
+    if (V.run.prac) {   /* もう一度から戻ったら、新しい並びの最初から（答えずみは飛ばす）。結果画面への戻りはそのまま（テスト係 2026-12-16） */
+      for (let x = V.run; x && x.back; x = x.back.run) if (x.back.run === base && !x.back.result) x.back.idx = -1;
+      return;
+    }
     stopAud(); V.run.idx = 0; nextUnanswered(); if (V.run.idx >= V.run.items.length) return finishRun(); return renderQ();
   }
   if (!V.run.prac && V.q && !V.q.eid && M.roundAnswers(ST, base.no)[V.run.idx]) {
@@ -1750,12 +1830,15 @@ function nextUnanswered() {
 async function startWeak(n) {
   $('#app').innerHTML = '<div class="card"><div class="muted">問題データを読んでいます…</div></div>';
   await loadAll(false);
-  const keys = M.pickWeak(stats(), n, M.rng('w|' + Date.now()), existsKey);
-  if (!keys.length) { go('home'); return toast('まだ（80%以下）の問題はありません'); }
+  const sites = gSites('wk'), st = stats(), keys = M.pickWeak(st, n, M.rng('w|' + Date.now()), existsKey, sites);
+  const unread = M.pickWeak(st, 0, M.rng(), null, sites.filter(s => !DT.d[s]));   /* 読み込めていないサイトの まだ の問題（消えたのではなく出せないだけ） */
+  const uname = () => SITES.filter(s => unread.some(k => M.siteOfKey(k) === s)).map(s => SITE_NAME[s]).join('・');
+  if (!keys.length) { go('home'); return toast(unread.length ? uname() + ' の問題データを読み込めていないので、その ' + unread.length + '問は今は出せません' : 'えらんだジャンルに、まだ（80%以下）の問題はありません'); }
+  if (unread.length) toast(uname() + ' を読み込めていないので、その ' + unread.length + '問は入っていません');
   V.run = { kind: 'weak', no: 0, items: keys.map(k => { const i = k.indexOf(':'); return [k.slice(0, i), k.slice(i + 1), {}]; }), idx: 0, prac: false, res: [] };
   V.view = 'q'; renderQ(); window.scrollTo(0, 0);
 }
-/* まちがえた問題にもう一度（練習・記録しない） */
+/* まちがえた問題にもう一度（2026-12-16 から記録する＝正答率に入る・r=0。回の○×は変わらない） */
 function startPrac(items, back) {
   V.run = { kind: 'prac', no: 0, items, idx: 0, prac: true, res: [], back };
   V.view = 'q'; renderQ(); window.scrollTo(0, 0);
@@ -1783,16 +1866,18 @@ function renderQ() {
   if (!Q.it) { /* データに無い問題（サイトで消えた等）は飛ばす */ run.idx++; return renderQ(); }
   warmNext();
   const total = run.items.length, isRev = !!(Q.meta && Q.meta.r);
-  const label = run.kind === 'round' ? roundTitle(run.no) : run.kind === 'weak' ? '🏆 定着率を上げる' : run.kind === 'fav' ? '⭐ お気に入り' : '🔁 もう一度（練習・記録しない）';
+  const label = run.kind === 'round' ? roundTitle(run.no) : run.kind === 'weak' ? '🏆 定着率を上げる' : run.kind === 'fav' ? '⭐ お気に入り' : '🔁 もう一度';
   let h = '<div class="topbar"><span>' + esc(label) + '　<span style="white-space:nowrap">' + (run.idx + 1) + ' / ' + total + '</span></span><button onclick="quitRun()">' + (run.kind === 'round' ? 'やめる（続きはホームから）' : 'やめる') + '</button></div>'
     + '<div class="bar"><i style="width:' + Math.round(run.idx / total * 100) + '%"></i></div>'
-    + '<div class="card"><div class="q-site"><span class="chip s-' + Q.s + '">' + SITE_ICON[Q.s] + ' ' + esc(SITE_NAME[Q.s]) + '</span>' + (run.kind === 'round' ? '<span class="chip ' + (isRev ? 'rev">復習' : 'new">新規') + '</span>' : '') + statChip(Q) + '<span class="right">' + favBtnHtml(Q.s, Q.i) + '</span></div>'
+    + '<div class="card"><div class="q-site"><span class="chip s-' + Q.s + '">' + SITE_ICON[Q.s] + ' ' + esc(SITE_NAME[Q.s]) + '</span>' + (run.kind === 'round' ? '<span class="chip ' + (isRev ? 'rev">復習' : 'new">新規') + '</span>' : '') + '<span id="qStat">' + statChip(Q) + '</span><span class="right">' + favBtnHtml(Q.s, Q.i) + '</span></div>'
     + '<div id="qBody">' + R[Q.s].ask(Q) + '</div><div id="qAns"></div></div>';
   $('#app').innerHTML = h;
   if (R[Q.s].bind) R[Q.s].bind(Q);
   const first = document.querySelector('.ci, .q-stem input, textarea'); if (first && window.innerWidth > 600) first.focus();
 }
 function statChip(Q) { const s = stats()[M.key(Q.s, Q.i)]; if (!s || !s.n) return '<span class="chip">🆕 はじめて</span>'; return '<span class="chip">🔢 ' + s.n + '回　正答率 ' + M.pctAdj(s.ok, s.n) + '%</span>'; }
+/* 採点・付け直しのあと、問題の上の数（回数・正答率）を今の記録に（使い手係 2026-12-16） */
+function paintStat() { const el = $('#qStat'), Q = V.q; if (el && Q) el.innerHTML = statChip(Q); }
 /* 提出＝答えを見せる。selfOnly（Gimmy・DET・表現メモ・空欄）なら自己採点。一致したらその場で①、ヒントを見ていたら② */
 function submitQ(selfOnly) {
   const Q = V.q; if (!Q || Q.revealed) return;
@@ -1837,19 +1922,20 @@ function gradeQ(pct) {
 function record(pct) {
   const Q = V.q, run = V.run; if (!Q) return;
   Q.pct = pct;
-  if (run.prac) { run.res.push({ s: Q.s, i: Q.i, ok: M.okOf(pct), pct }); return; }
+  /* もう一度（prac）も記録する（2026-12-16）＝正答率に入る。r=0 なので回の○×・次の朝の×は変わらない */
   Q.eid = M.newEid();
   M.putAnswer(ST, Q.eid, { r: run.kind === 'round' ? run.no : 0, s: Q.s, i: Q.i, p: pct, t: Date.now() });
   save();
   run.res.push({ s: Q.s, i: Q.i, ok: M.okOf(pct), pct });
-  if (window.SNSGate) try { SNSGate.count(); } catch (e) {}   /* SNSゲート：答え合わせ1問ぶん（6サイト共通の問数） */
+  paintStat();
+  if (!run.prac && window.SNSGate) try { SNSGate.count(); } catch (e) {}   /* SNSゲート：答え合わせ1問ぶん（6サイト共通の問数）。もう一度は数えない */
   if (!(run.kind === 'round' && markDoneIfFinished(run.no))) schedulePush();
 }
 function regrade(pct) {
   const Q = V.q; if (!Q || !Q.eid) return;
   if (Q.hinted) pct = Math.min(pct, PCT[2]);
   M.putAnswer(ST, Q.eid, { r: V.run.kind === 'round' ? V.run.no : 0, s: Q.s, i: Q.i, p: pct, u: Date.now() });
-  Q.pct = pct; save(); schedulePush();
+  Q.pct = pct; save(); schedulePush(); paintStat();
   const r = V.run.res[V.run.res.length - 1]; if (r && r.i === Q.i) { r.ok = M.okOf(pct); r.pct = pct; }
   const j = $('#qAns .judge'); if (j) { j.className = 'judge ' + (M.okOf(pct) ? 'ok' : 'ng'); j.textContent = gradeLabel(M.gradeOf(pct)); }
   const a = $('#qAns .auto'); if (a) { a.className = 'auto ' + (M.okOf(pct) ? 'ok' : 'ng'); a.textContent = '採点を直しました：' + gradeLabel(M.gradeOf(pct)); }
@@ -1859,9 +1945,8 @@ function regrade(pct) {
 }
 /* 答え合わせのあと。auto＝自動で採点が決まった問題（一致）は、①②③のボタンをたたまずに出して、正解でも ②③ に下げられる（2026-12-09） */
 function afterHtml(Q, auto) {
-  const run = V.run, last = run.idx + 1 >= run.items.length;
-  const h = '<div class="next-row"><button class="pri" onclick="nextQ()">' + (last ? '結果を見る →' : '次へ →') + '</button><button onclick="pracAgain()">🔁 もう一度（練習・記録しない）</button></div>';
-  if (run.prac) return h + '<div class="note">練習なので記録は変わりません。</div>';
+  const run = V.run, b = run.one && run.back, last = b ? b.idx + 1 >= b.run.items.length : run.idx + 1 >= run.items.length;   /* 1問だけのもう一度は、もとの問題の次へ進む（2026-12-16） */
+  const h = '<div class="next-row"><button class="pri" onclick="nextQ()">' + (last ? '結果を見る →' : '次へ →') + '</button><button onclick="pracAgain()">🔁 もう一度（正答率に入る）</button></div>';
   const o = { site: Q.s === 'd' ? 'd' + detMode() : Q.s, sel: Q.pct, fix: true, hint: Q.hinted };
   Q.autoG = !!auto;
   if (auto) return h + '<div class="regrade-open"><div class="rg-head">採点を直す</div>' + gradeHtml('regrade', Object.assign(o, { q: regradeQ(Q) })) + '</div>';
@@ -1881,7 +1966,7 @@ function nextQ() {
   if (run.idx >= run.items.length) return finishRun();
   renderQ(); window.scrollTo(0, 0);
 }
-/* いまの1問をもう一度（練習・記録しない）。終わったら、いまの回の続きへ戻る */
+/* いまの1問をもう一度（記録する＝正答率に入る・r=0）。終わったら、いまの回の続きへ戻る */
 function pracAgain() {
   const run = V.run, it = curItem(); if (!it) return;
   const back = { run, idx: run.idx };
@@ -1898,6 +1983,8 @@ function quitRun() {
   const run = V.run; if (!run) return go('home');
   if (hasDraft() && !confirm('書きかけの答えは消えます。やめますか？')) return;
   if (run.kind === 'round') { flush(); go('home'); return toast('ここまでの分は記録ずみです。続きはホームから。'); }
+  if (run.one && run.back) return backFromOne();   /* 1問だけのもう一度をやめる＝もとの問題の次へ（もとの問題は答えずみ・出直すと二重に記録される・テスト係 2026-12-16） */
+  if (run.back && run.back.result && run.res.length) { stopAud(); run.quit = true; V.view = 'result'; return renderResult(); }   /* 結果からのもう一度を途中でやめた＝ここまでの結果（記録ずみ）を見せる */
   if (run.back) return backFromPrac();
   go('home');
 }
@@ -1909,9 +1996,17 @@ function backFromPrac() {
   if (V.run.kind === 'round') nextUnanswered();
   V.view = 'q'; renderQ(); window.scrollTo(0, 0);
 }
+/* 1問だけのもう一度から、もとの run の次の問題へ。記録した数は、もとの run の結果の「ほかに、もう一度で N問」に足す */
+function backFromOne() {
+  const run = V.run, b = run.back; stopAud();
+  b.run.extra = (b.run.extra || 0) + run.res.length + (run.extra || 0);
+  V.run = b.run; V.run.idx = b.idx + 1; if (V.run.kind === 'round') nextUnanswered(); V.view = 'q';
+  if (V.run.idx >= V.run.items.length) return finishRun();
+  renderQ(); window.scrollTo(0, 0);
+}
 function finishRun() {
   const run = V.run; stopAud();
-  if (run.one && run.back) { /* 1問だけの練習 → 元の問題の次へ */ const b = run.back; V.run = b.run; V.run.idx = b.idx + 1; if (V.run.kind === 'round') nextUnanswered(); V.view = 'q'; if (V.run.idx >= V.run.items.length) return finishRun(); renderQ(); window.scrollTo(0, 0); return; }
+  if (run.one && run.back) return backFromOne();
   if (run.kind === 'round') {
     if (!markDoneIfFinished(run.no)) {
       /* 読めなかったサイトの問題が残っている＝回はまだ終わらない（ここまでの分は記録ずみ） */
@@ -1934,20 +2029,91 @@ function renderResult() {
   const ok = res.filter(x => x.ok).length, ng = res.length - ok;
   const by = {}; SITES.forEach(s => { by[s] = { ok: 0, n: 0 }; }); res.forEach(x => { by[x.s].n++; if (x.ok) by[x.s].ok++; });
   const wrong = res.filter(x => !x.ok).map(x => [x.s, x.i, { r: 0 }]);
-  const title = run.kind === 'round' ? roundTitle(run.no) + ' おわり' : run.kind === 'weak' ? '🏆 定着率を上げる おわり' : run.kind === 'fav' ? '⭐ お気に入り おわり' : '🔁 練習 おわり';
+  const title = run.kind === 'round' ? roundTitle(run.no) + ' おわり' : run.kind === 'weak' ? '🏆 定着率を上げる おわり' : run.kind === 'fav' ? '⭐ お気に入り おわり' : run.quit ? '🔁 もう一度（途中でやめました）' : '🔁 もう一度 おわり';
+  /* もとの回（朝・夜）。もう一度の入れ子でもたどる。keepNote＝もう一度で変わらないもの（朝の回に「次の朝の×」は出さない・回でなければ出さない） */
+  let root = run; while (root.prac && root.back) root = root.back.run;
+  const rr = root.kind === 'round' ? ST.rounds[String(root.no)] : null;
+  const keepNote = rr ? 'この回の○×' + (rr.k === 'pm' ? 'と、次の朝に出る×' : '') + 'はそのまま' : '';
   let h = '<div class="card" style="text-align:center"><div style="font-size:19px;font-weight:700">' + esc(title) + '</div><div class="grid2" style="margin-top:10px"><div class="stat"><b style="color:var(--ok)">' + ok + '</b><span>○</span></div><div class="stat"><b style="color:var(--ng)">' + ng + '</b><span>×（②③）</span></div></div>'
-    + (run.prac ? '<div class="muted" style="margin-top:8px">練習なので記録は変わりません</div>' : '<div class="muted" style="margin-top:8px">' + res.length + '問を記録しました' + (run.kind === 'round' && M.nextKind(ST) === 'am' ? '　次の朝は、×の' + ng + '問を全部復習します' : '') + '</div>') + '</div>';
+    + '<div class="muted" style="margin-top:8px">' + res.length + '問を記録しました' + (run.prac ? '（正答率に入ります' + (keepNote ? '。' + keepNote : '') + '）' : '') + (run.extra ? '（ほかに、もう一度で' + run.extra + '問）' : '') + (run.kind === 'round' && M.nextKind(ST) === 'am' ? '　次の朝は、×の' + ng + '問を全部復習します' : '') + '</div></div>';
   h += '<div class="card"><ul class="rounds" style="padding:0;margin:0">' + SITES.filter(s => by[s].n).map(s => '<li><span class="chip s-' + s + '">' + SITE_ICON[s] + ' ' + esc(SITE_NAME[s]) + '</span><span class="right"><span class="ok">○' + by[s].ok + '</span>　<span class="ng">×' + (by[s].n - by[s].ok) + '</span></span></li>').join('') + '</ul></div>';
   const toRes = run.back && run.back.result;
   if (run.kind === 'round' && M.roundDone(ST, run.no)) {
     h += '<div class="card"><div style="margin-bottom:6px;font-weight:700">次は ' + nextName() + '</div><div class="muted">' + nextDesc() + '。朝・夜は順番の名前で、時刻では分けません。いつでも始められます（あとでホームからでも）。</div>'
       + '<div style="margin-top:10px"><button class="pri big" onclick="startRound()">' + nextName() + 'を始める</button></div></div>';
   }
-  h += '<div class="next-row">' + (wrong.length && !run.prac ? '<button class="pri" onclick="pracWrong()">🔁 まちがえた' + wrong.length + '問にもう一度（練習・記録しない）</button>' : '') + (toRes ? '<button onclick="backFromPrac()">もとの結果に戻る</button>' : '') + '<button class="' + (wrong.length && !run.prac ? '' : 'pri') + '" onclick="go(\'home\')">ホームへ</button></div>';
+  h += '<div class="next-row">' + (wrong.length ? '<button class="pri" onclick="pracWrong()">🔁 まちがえた' + wrong.length + '問にもう一度</button>' : '') + (toRes ? '<button onclick="backFromPrac()">もとの結果に戻る</button>' : '') + '<button class="' + (wrong.length ? '' : 'pri') + '" onclick="go(\'home\')">ホームへ</button></div>'
+    + (wrong.length ? '<div class="muted" style="margin-top:6px">もう一度で解いた分も正答率に入ります' + (keepNote ? '（' + keepNote + '）' : '') + '。</div>' : '');
   V.wrong = wrong;
   $('#app').innerHTML = h;
 }
 function pracWrong() { const run = V.run; startPrac(V.wrong || [], { run, idx: run.idx, result: true }); }
+
+/* ---------- 解いた問題の一覧（2026-12-16）: 検索・ジャンル（いくつでも）・定着／まだ・並び順 ----------
+   このアプリで解いた問題（朝・夜・定着コーナー・お気に入り・もう一度）を全部。サイトのデータから消えた問題は出さない。
+   条件は V.ls（その場だけ・ホームに戻っても残る）。検索は英語・日本語（全角/半角・大文字/小文字はそろえる・スペースで区切るとすべてをふくむ）。
+   探す文＝一覧に出ている英語・日本語＋英単語のほかの意味・Gimmy の型・Nextstage の答えの文・DET の訳・表現メモの場面 */
+const LS_STEP = 100;
+const normS = x => String(x == null ? '' : x).normalize('NFKC').toLowerCase();
+function lsState() { return V.ls || (V.ls = { q: '', off: [], st: 'all', sort: 'new', lim: LS_STEP }); }
+function searchText(s, i) {
+  const it = item(s, i), L = itemLabel(s, i), x = [L.en, L.ja];
+  if (it) {
+    /* 例文・定義は入れない（画面に出ていない文だけで当たると、なぜ出たのか分からない） */
+    if (s === 'v') (it.senses || []).forEach(z => { if (z) x.push(z.ja || ''); });
+    if (s === 'g') x.push(it.pattern || '', it.patternJa || '');
+    if (s === 'n') x.push(nsPlain(it), it.ja || '');
+    if (s === 'd') x.push(it.ja || '', it.sja || '');
+    if (s === 'p') x.push(it.scene || '');
+  }
+  return normS(x.join(' \n '));
+}
+async function openList() {
+  stopAud(); clearToasts();
+  V.view = 'list'; V.run = null; V.q = null;
+  lsState().lim = LS_STEP;
+  renderList(); window.scrollTo(0, 0);
+  if (!allLoaded()) { await loadAll(false); if (V.view === 'list') renderListBody(); }
+}
+function renderList() {
+  const L = lsState();
+  $('#app').innerHTML = '<div class="topbar"><span>🔎 解いた問題の一覧</span><button onclick="go(\'home\')">ホームへ</button></div>'
+    + '<div class="card"><input type="search" id="lsQ" class="ls-q" placeholder="英語・日本語で探す" value="' + esc(L.q) + '" oninput="lsInput(this.value)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search">'
+    + '<div id="lsCtl"></div></div><div class="card" id="lsCard"><div id="lsBody"></div></div>';
+  renderListBody();
+}
+function renderListBody() {
+  const L = lsState(), ctl = $('#lsCtl'), body = $('#lsBody'); if (!ctl || !body) return;
+  const rows = M.solvedRows(ST, k => { const s = M.siteOfKey(k); return !DT.d[s] || existsKey(k); });
+  const words = normS(L.q).split(/\s+/).filter(Boolean);
+  const hit = words.length ? rows.filter(r => { const t = searchText(r.s, r.i); return words.every(w => t.indexOf(w) >= 0); }) : rows;
+  const shown = SITES.filter(s => rows.some(r => r.s === s)), cnt = {}; hit.forEach(r => { cnt[r.s] = (cnt[r.s] || 0) + 1; });
+  const on = s => L.off.indexOf(s) < 0, g = hit.filter(r => on(r.s)), nW = g.filter(r => !r.mastered).length;
+  const list = g.filter(r => L.st === 'all' || (L.st === 'weak' ? !r.mastered : r.mastered));
+  const SORT = { new: (a, b) => b.last - a.last, low: (a, b) => a.pct - b.pct || b.n - a.n || b.last - a.last, many: (a, b) => b.n - a.n || a.pct - b.pct || b.last - a.last };
+  list.sort(SORT[L.sort] || SORT.new);
+  const seg = (v, label) => '<button class="' + (L.st === v ? 'on' : '') + '" onclick="lsSet(\'st\',\'' + v + '\')">' + label + '</button>';
+  ctl.innerHTML = '<div class="muted" style="margin-top:10px">ジャンル（いくつでも・数は 見つかった問題）</div>' + genreRowHtml(shown, cnt, on, s => "lsToggle('" + s + "')", 'lsAll()')
+    + '<div class="row" style="margin-top:10px"><span class="seg">' + seg('all', 'すべて ' + g.length) + seg('weak', 'まだ ' + nW) + seg('ok', '定着 ' + (g.length - nW)) + '</span>'
+    + '<select class="ls-sort" aria-label="並び順" onchange="lsSet(\'sort\', this.value)">' + [['new', '最近解いた順'], ['low', '正答率の低い順'], ['many', '解いた回数の多い順']].map(o => '<option value="' + o[0] + '"' + (L.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>';
+  if (!rows.length) { body.innerHTML = '<div class="muted">まだ解いた問題がありません。</div>'; return; }
+  const more = list.length - L.lim;
+  const fail = failedSites(), loading = SITES.filter(s => !DT.d[s] && !DT.err[s]);
+  body.innerHTML = '<div class="muted" id="lsN">' + (words.length ? '「' + esc(L.q.trim()) + '」' + (words.length > 1 ? '（全部ふくむ）' : '') + 'で ' : '') + list.length + '件'
+    + (fail.length ? '（' + esc(fail.map(s => SITE_NAME[s]).join('・')) + ' の問題データを読み込めませんでした）' : loading.length ? '（読み込み中のサイトがあります）' : '') + '</div>'
+    + (list.length ? '<ul class="favlist ls">' + list.slice(0, L.lim).map(lsRowHtml).join('') + '</ul>' : '<div class="note">' + (L.off.length >= shown.length && shown.length ? 'ジャンルを1つ以上えらんでください。' : '見つかりませんでした。' + (words.length > 1 ? 'スペースで区切ると、その言葉を全部ふくむ問題だけを出します。' : '')) + '</div>')
+    + (more > 0 ? '<div style="margin-top:10px"><button class="big" onclick="lsMore()">もっと見る（残り ' + more + '件）</button></div>' : '');
+}
+function lsRowHtml(r) {
+  const L = itemLabel(r.s, r.i);
+  return '<li><span class="chip s-' + r.s + '" title="' + esc(SITE_NAME[r.s]) + '">' + SITE_ICON[r.s] + '</span><span class="fl"><b>' + esc(L.en) + '</b>' + (L.ja ? '<span class="muted">' + esc(L.ja) + '</span>' : '')
+    + '<span class="ls-meta">' + r.n + '回中 ○' + r.ok + '・正答率 ' + r.pct + '%・' + (r.mastered ? '<span class="okc">定着</span>' : '<span class="midc">まだ</span>') + (r.last ? '・最後 ' + fmtDay(r.last) : '') + '</span></span>' + favBtnHtml(r.s, r.i) + '</li>';
+}
+function lsInput(v) { const L = lsState(); L.q = v; L.lim = LS_STEP; renderListBody(); }
+function lsSet(k, v) { const L = lsState(); L[k] = v; L.lim = LS_STEP; renderListBody(); }
+function lsToggle(s) { const L = lsState(), j = L.off.indexOf(s); if (j >= 0) L.off.splice(j, 1); else L.off.push(s); L.lim = LS_STEP; renderListBody(); }
+function lsAll() { const L = lsState(); L.off = []; L.lim = LS_STEP; renderListBody(); }
+function lsMore() { lsState().lim += LS_STEP; renderListBody(); }
 
 /* ================= 起動 ================= */
 function init() {
