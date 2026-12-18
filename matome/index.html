@@ -173,6 +173,7 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
 .gsel button.on{font-weight:700}
 .gsel button.on.s-v{background:var(--v-bg);color:var(--v);border-color:var(--v)} .gsel button.on.s-g{background:var(--g-bg);color:var(--g);border-color:var(--g)} .gsel button.on.s-n{background:var(--n-bg);color:var(--n);border-color:var(--n)} .gsel button.on.s-d{background:var(--d-bg);color:var(--d);border-color:var(--d)} .gsel button.on.s-p{background:var(--p-bg);color:var(--p);border-color:var(--p)}
 .gsel button.all{border-style:dashed}
+.gsel button.lv.on.lv-lo{background:var(--mid-bg);color:var(--mid);border-color:var(--mid)} .gsel button.lv.on.lv-hi{background:var(--ok-bg);color:var(--ok);border-color:var(--ok)}
 .ls-q{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
 .ls-sort{font:inherit;font-size:14px;padding:7px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
 .favlist .ls-meta{font-size:12px;color:var(--sub)} .ls-meta .okc{color:var(--ok);font-weight:700} .ls-meta .midc{color:var(--mid);font-weight:700}
@@ -205,7 +206,7 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
    まとめ学習アプリ — 純粋ロジック（画面・保存・通信を持たない）
    正本: .claude/skills_assets/matome/core.js
    ・朝の回の配分（planMorning・pickMorningRev）・新規の割り振り（splitNew）・サイト別の選び方（pick*）
-   ・回の組み立て（buildRound）・正答率と定着（statsFrom / pctAdj / isMastered）
+   ・回の組み立て（buildRound）・点数と定着（statsFrom / scoreStep / isMastered）
    ・合流（merge）・古い回答の畳み込み（compact）
    node（test_core.js）とブラウザ（template.html に流し込む）の両方で動く。
    ============================================================ */
@@ -255,22 +256,53 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
   M.gradeOf = function (p) { p = Number(p); return p >= 80 ? 1 : (p >= 40 ? 2 : 3); };
   M.okOf = function (p) { return Number(p) >= 80 ? 1 : 0; };   /* ○＝①だけ。②惜しい以下は× */
 
-  /* ---------- 正答率・定着 ---------- */
-  M.pctOf = function (ok, n) { return n > 0 ? Math.round(ok / n * 100) : null; };
-  M.pctAdj = function (ok, n) { var p = M.pctOf(ok, n); return p == null ? null : (p >= 90 ? 100 : p); };   /* 90%以上は100%扱い */
-  M.isMastered = function (ok, n) { var p = M.pctAdj(ok, n); return p != null && p > 80; };   /* 定着＝80%超 */
+  /* ---------- 点数・定着（2026-12-17 正答率から点数へ・ユーザーの決定） ----------
+     問題ごとに、回答を時刻の順にたどって点数を出す（点数は保存しない＝2台の合流・採点の付け直し・前の記録にそのまま合う）。
+     1回目: ○＝80点（＝その時点で定着）・×＝0点。
+     2回目から（朝・夜・定着コーナー・お気に入り・もう一度を全部）: ○＝＋20点（1日＝日本時間の0時からで、加点は40点まで・100点で止まる）。
+       ×＝定着（80点以上）なら60点に下げる。80点未満ならそのまま。○は①だけ（②③は×）。
+     1回目の80点は「加点」ではないので、1日の40点には数えない。 */
+  M.SC = { first: 80, step: 20, max: 100, master: 80, drop: 60, dayCap: 40 };
+  M.SC_LEVELS = [0, 20, 40, 60, 80, 100];
+  M.isMastered = function (sc) { return sc != null && sc >= M.SC.master; };   /* 定着＝80点以上 */
+  /* 1回分の回答で点数を進める。z＝{ sc, d（最後に加点した日）, g（その日の加点の合計） }、はじめては null */
+  M.scoreStep = function (z, ok, t) {
+    var C = M.SC;
+    if (!z) return { sc: ok ? C.first : 0, d: M.dayNo(t), g: 0 };
+    var x = { sc: z.sc | 0, d: z.d | 0, g: z.g | 0 };
+    if (ok) {
+      var day = M.dayNo(t), used = x.d === day ? x.g : 0;
+      var add = Math.max(0, Math.min(C.step, C.dayCap - used, C.max - x.sc));
+      if (add) { x.sc += add; x.d = day; x.g = used + add; }
+    } else if (x.sc >= C.master) x.sc = C.drop;
+    return x;
+  };
+  /* 畳んだ分（tally＝[○回数, 回数, 基準ms, 点数, 最後に加点した日, その日の加点]）から点数の途中の状態。
+     点数の無い古い tally（2026-12-17 より前の版が畳んだもの）は、前の決まりで定着（正答率80%超・90%以上は100%）なら80点、ほかは0点から続ける */
+  function tallyZ(t) {
+    if (!t || !(t[1] | 0)) return null;
+    if (t[3] != null) return { sc: t[3] | 0, d: t[4] | 0, g: t[5] | 0 };
+    var p = Math.round((t[0] | 0) / (t[1] | 0) * 100);
+    return { sc: p > 80 ? M.SC.first : 0, d: 0, g: 0 };
+  }
+  /* 同じ問題の回答の順番: 時刻（t＝最初に答えた時刻・付け直しでは変わらない）→ 同じなら eid */
+  function ansOrder(x, y) { return ms(x.a.t) - ms(y.a.t) || (x.e < y.e ? -1 : x.e > y.e ? 1 : 0); }
 
-  /* 記録（state）から 問題ごとの {ok, n} を作る。tally（畳んだ分）＋ 基準より新しい ans */
+  /* 記録（state）から 問題ごとの { ok（○の回数）, n（回数）, ng（×の回数）, sc（点数） } を作る。tally（畳んだ分）＋ 基準より新しい ans を時刻の順に */
   M.statsFrom = function (st) {
-    var out = {}, tally = (st && st.tally) || {}, ans = (st && st.ans) || {};
-    Object.keys(tally).forEach(function (k) { var t = tally[k]; out[k] = { ok: t[0] | 0, n: t[1] | 0 }; });
+    var out = {}, z = {}, by = {}, tally = (st && st.tally) || {}, ans = (st && st.ans) || {};
+    Object.keys(tally).forEach(function (k) { var t = tally[k]; out[k] = { ok: t[0] | 0, n: t[1] | 0 }; z[k] = tallyZ(t); });
     Object.keys(ans).forEach(function (eid) {
       var a = ans[eid]; if (!a || !a.s) return;
       var k = M.key(a.s, a.i), base = tally[k] ? ms(tally[k][2]) : 0;
       if (ms(a.t) <= base) return;
-      var o = out[k] || (out[k] = { ok: 0, n: 0 });
-      o.n++; if (a.ok) o.ok++;
+      (by[k] = by[k] || []).push({ e: eid, a: a });
     });
+    Object.keys(by).forEach(function (k) {
+      var o = out[k] || (out[k] = { ok: 0, n: 0 });
+      by[k].sort(ansOrder).forEach(function (x) { o.n++; if (x.a.ok) o.ok++; z[k] = M.scoreStep(z[k], !!x.a.ok, ms(x.a.t)); });
+    });
+    Object.keys(out).forEach(function (k) { var o = out[k]; o.ng = o.n - o.ok; o.sc = z[k] ? z[k].sc : null; });
     return out;
   };
 
@@ -384,32 +416,34 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
   /* ---------- 回の組み立て ----------
      opt = {
        no, kind:'am'|'pm',
-       prevNight: [{s,i,ok,pct}] | null,     朝: 直前の夜の回の全問（ok＝○か・pct＝いまの正答率）。×は全部復習に入る
-       review: [{s,i,pct}],                  夜・朝・復習だけの回: このアプリで解いた全問題（サイトに今もあるもの）
+       prevNight: [{s,i,ok,sc,ng}] | null,   朝: 直前の夜の回の全問（ok＝○か・sc＝いまの点数・ng＝×の回数）。×は全部復習に入る
+       review: [{s,i,sc,ng}],                夜・朝・復習だけの回: このアプリで解いた全問題（サイトに今もあるもの）
        allRev: 復習だけの回か（M.isAllRevRound(no)）。朝でも夜でも,
        cands: { v:[{i,wk,cz,sd}], g:[{i}], n:[{i,ch,no,sub}], d:[{i,g,tp}], p:[{i,wk,biz}] },  新規の候補（未解答・未削除）
        nsCh: 前の朝の章（夜の回のとき）,
        rng, canCloze(id)（英単語の穴埋めを作れるか。無ければ cands.v の cz）
      }
      → { k, items:[[s,i,meta]...], rev, nsCh, all:1（復習だけの回だけ）, plan:{rev, nw, got, short} } */
-  function sortByPct(list, rng) {
+  /* 点数の低い順。同じ点なら×の回数が多い順（2026-12-17）、それも同じならランダム。点数の無いもの（はじめて）は最後 */
+  function sortBySc(list, rng) {
     return list.map(function (x) { return { x: x, r: rng() }; })
-      .sort(function (a, b) { var pa = a.x.pct == null ? 101 : a.x.pct, pb = b.x.pct == null ? 101 : b.x.pct; return pa - pb || a.r - b.r; })
+      .sort(function (a, b) { var pa = a.x.sc == null ? 101 : a.x.sc, pb = b.x.sc == null ? 101 : b.x.sc; return pa - pb || (b.x.ng | 0) - (a.x.ng | 0) || a.r - b.r; })
       .map(function (y) { return y.x; });
   }
+  M.sortBySc = sortBySc;
   /* 復習だけの回（2026-12-14）: 朝・夜に関係なく、回の番号で 第11回（夜）、そのあと 15・20・25…回目（第10回はふつうの回で解き終えていたので最初だけ11回目）。新規なしの100問。
-     夜＝定着していない問題（正答率80%以下）を5サイト20問ずつ・サイトの中は正答率の低い順（同じならランダム）。
-     朝＝直前の夜の×（must）を全部先に入れ、残りを同じく正答率の低い順で、数の少ないサイトから1問ずつ足す（5サイトをなるべく同じ数に）。
+     夜＝定着していない問題（80点未満）を5サイト20問ずつ・サイトの中は点数の低い順（同じなら×の多い順→ランダム）。
+     朝＝直前の夜の×（must）を全部先に入れ、残りを同じく点数の低い順で、数の少ないサイトから1問ずつ足す（5サイトをなるべく同じ数に）。
      足りないサイトの分はほかのサイトへ（must が無いときの数は splitNew(100) と同じになる） */
   M.ALLREV_FIRST = 11; M.ALLREV_FROM = 15; M.ALLREV_EVERY = 5;
   M.isAllRevRound = function (no) { return no === M.ALLREV_FIRST || (no >= M.ALLREV_FROM && no % M.ALLREV_EVERY === 0); };
-  /* must（前の夜の×）を全部先に入れ、残りを pool から正答率の低い順で、数の少ないサイトから1問ずつ足して total 問にする（5サイトをなるべく同じ数に・
-     ×が多いサイトはそのまま・足りないサイトの分はほかのサイトへ）。サイトの中は × → 正答率の低い順（同じならランダム）。pool が尽きたら total より少ない */
+  /* must（前の夜の×）を全部先に入れ、残りを pool から点数の低い順で、数の少ないサイトから1問ずつ足して total 問にする（5サイトをなるべく同じ数に・
+     ×が多いサイトはそのまま・足りないサイトの分はほかのサイトへ）。サイトの中は × → 点数の低い順（同じなら×の多い順→ランダム）。pool が尽きたら total より少ない */
   function fillBalanced(must, pool, total, rng) {
     var by = {}, q = {}, out = [], inMust = {}, left = total;
-    must = sortByPct(must || [], rng).slice(0, total);
+    must = sortBySc(must || [], rng).slice(0, total);
     must.forEach(function (x) { inMust[M.key(x.s, x.i)] = 1; });
-    var rest = sortByPct((pool || []).filter(function (x) { return !inMust[M.key(x.s, x.i)]; }), rng);
+    var rest = sortBySc((pool || []).filter(function (x) { return !inMust[M.key(x.s, x.i)]; }), rng);
     M.SITES.forEach(function (s) {
       var own = function (x) { return x.s === s; }, ng = must.filter(own);
       by[s] = ng.concat(rest.filter(own)); q[s] = ng.length; left -= ng.length;
@@ -423,11 +457,11 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     M.SITES.forEach(function (s) { out = out.concat(by[s].slice(0, q[s])); });
     return out;
   }
-  /* 復習だけの回: 候補は定着していない問題（正答率80%以下）だけ・100問 */
+  /* 復習だけの回: 候補は定着していない問題（80点未満）だけ・100問 */
   M.pickAllRev = function (list, rng, must) {
-    return fillBalanced(must, (list || []).filter(function (x) { return x.pct != null && x.pct <= 80; }), 100, rng);
+    return fillBalanced(must, (list || []).filter(function (x) { return x.sc != null && !M.isMastered(x.sc); }), 100, rng);
   };
-  /* ふつうの朝（2026-12-16）: 前の夜の×を全部＋これまでに解いた問題（list＝夜の復習と同じ候補・定着ずみも含む）から正答率の低い順で、合わせて planMorning の rev 問 */
+  /* ふつうの朝（2026-12-16）: 前の夜の×を全部＋これまでに解いた問題（list＝夜の復習と同じ候補・定着ずみも含む）から点数の低い順で、合わせて planMorning の rev 問 */
   M.pickMorningRev = function (list, rng, wrong) {
     wrong = wrong || [];
     return fillBalanced(wrong, list, M.planMorning(wrong.length).rev, rng);
@@ -440,20 +474,20 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     if (allRev.length) {
       review = allRev; nw = 0;
     } else if (kind === 'am') {
-      /* 朝（2026-12-16）: 前の夜の×を全部先に。80問に満たなければ、これまでに解いた問題から正答率の低い順（5サイトをならす）で80問まで。新規20（W≥80なら100−W）。
+      /* 朝（2026-12-16）: 前の夜の×を全部先に。80問に満たなければ、これまでに解いた問題から点数の低い順（5サイトをならす）で80問まで。新規20（W≥80なら100−W）。
          解いた問題が足りず80問に届かなければ、その分は新規で埋めて100問にする */
       var wrong = (opt.prevNight || []).filter(function (x) { return !x.ok; });
       plan = M.planMorning(wrong.length);
       review = M.pickMorningRev(opt.review, rng, wrong);
       nw = 100 - review.length;
     } else if (kind === 'pm') {
-      review = sortByPct(opt.review || [], rng).slice(0, 25);
+      review = sortBySc(opt.review || [], rng).slice(0, 25);
       nw = 100 - review.length;
       plan = { rev: 25, fill: 0, nw: 75 };
     } else {
       plan = { rev: 0, fill: 0, nw: 100 };
     }
-    /* 復習はジャンル順にまとめる（同じサイトの中は選んだ順＝×→正答率の低い順） */
+    /* 復習はジャンル順にまとめる（同じサイトの中は選んだ順＝×→点数の低い順） */
     review = review.map(function (x, i) { return { x: x, i: i }; })
       .sort(function (a, b) { return M.siteIdx(a.x.s) - M.siteIdx(b.x.s) || a.i - b.i; })
       .map(function (y) { return y.x; });
@@ -522,41 +556,44 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     if (!r.items) return !!r.sum;
     return r.items.length > 0 && M.roundLeft(st, no, exists) === 0;
   };
-  /* 直前の夜の回の結果（朝の回の組み立てに使う）。W の計算に使う。stats は現在の正答率 */
+  /* 直前の夜の回の結果（朝の回の組み立てに使う）。W の計算に使う。stats は M.statsFrom（いまの点数・×の回数） */
   M.prevNightResults = function (st, no, stats) {
     var r = st.rounds[String(no)];
     if (!r || r.kind === 'am' || r.k === 'am') return null;
     var ans = M.roundAnswers(st, no);
     return r.items.map(function (it, i) {
       var k = M.key(it[0], it[1]), s = stats && stats[k];
-      return { s: it[0], i: it[1], ok: !!(ans[i] && ans[i].ok), pct: s ? M.pctAdj(s.ok, s.n) : null };
+      return { s: it[0], i: it[1], ok: !!(ans[i] && ans[i].ok), sc: s ? s.sc : null, ng: s ? s.ng : 0 };
     });
   };
 
   /* ---------- 定着率を上げるコーナー ---------- */
-  /* 正答率80%以下（定着していない）の解いた問題を、低い順（同じならランダム）に n 件 */
-  /* sites（2026-12-16）: えらんだジャンル（サイト）の配列。渡せばそのサイトの問題だけ（複数可）。無ければ全部 */
+  /* 解いた問題を、点数の低い順（同じなら×の多い順→ランダム）に n 件（0＝全部）
+     sites（2026-12-16）: えらんだジャンル（サイト）の配列。渡せばそのサイトの問題だけ（複数可）。無ければ全部
+     levels（2026-12-17）: えらんだ点数（0/20/40/60/80/100）の配列。渡せばその点数の問題だけ（複数可・定着ずみの80/100点もえらべる）。無ければ定着していない問題（80点未満） */
   M.siteOfKey = function (k) { return String(k).slice(0, String(k).indexOf(':')); };
   var inSites = function (k, sites) { return !sites || sites.indexOf(M.siteOfKey(k)) >= 0; };
-  M.pickWeak = function (stats, n, rng, exists, sites) {
+  var inLevels = function (sc, levels) { return levels ? levels.indexOf(sc) >= 0 : !M.isMastered(sc); };
+  M.pickWeak = function (stats, n, rng, exists, sites, levels) {
     var list = Object.keys(stats).filter(function (k) {
-      var s = stats[k]; return s.n > 0 && !M.isMastered(s.ok, s.n) && inSites(k, sites) && (!exists || exists(k));
-    }).map(function (k) { var s = stats[k]; return { k: k, pct: M.pctAdj(s.ok, s.n) }; });
-    list = sortByPct(list, rng);
+      var s = stats[k]; return s.n > 0 && inLevels(s.sc, levels) && inSites(k, sites) && (!exists || exists(k));
+    }).map(function (k) { var s = stats[k]; return { k: k, sc: s.sc, ng: s.ng }; });
+    list = sortBySc(list, rng);
     return (n ? list.slice(0, n) : list).map(function (x) { return x.k; });
   };
-  /* by＝サイトごとの { mastered, weak }（ジャンルをえらぶボタンの数・2026-12-16） */
+  /* by＝サイトごとの { mastered, weak, lv }（ジャンルをえらぶボタンの数・2026-12-16）。lv＝点数ごとの数 { 0:…, 20:…, …, 100:… }（2026-12-17） */
   M.masteryCounts = function (stats, exists) {
-    var m = 0, w = 0, by = {};
-    M.SITES.forEach(function (s) { by[s] = { mastered: 0, weak: 0 }; });
+    var m = 0, w = 0, by = {}, lv0 = function () { var o = {}; M.SC_LEVELS.forEach(function (x) { o[x] = 0; }); return o; };
+    M.SITES.forEach(function (s) { by[s] = { mastered: 0, weak: 0, lv: lv0() }; });
     Object.keys(stats).forEach(function (k) {
       var s = stats[k]; if (!(s.n > 0) || (exists && !exists(k))) return;
-      var b = by[M.siteOfKey(k)] || { mastered: 0, weak: 0 };
-      if (M.isMastered(s.ok, s.n)) { m++; b.mastered++; } else { w++; b.weak++; }
+      var b = by[M.siteOfKey(k)] || { mastered: 0, weak: 0, lv: lv0() };
+      if (M.isMastered(s.sc)) { m++; b.mastered++; } else { w++; b.weak++; }
+      b.lv[s.sc] = (b.lv[s.sc] || 0) + 1;
     });
     return { mastered: m, weak: w, by: by };
   };
-  /* 解いた問題の一覧（2026-12-16）: 解いた問題ごとに { k, s, i, n, ok, pct, mastered, last（最後に解いた時刻） }。
+  /* 解いた問題の一覧（2026-12-16）: 解いた問題ごとに { k, s, i, n, ok, ng, sc, mastered, last（最後に解いた時刻） }。
      last は ans の t の一番新しいもの（畳んだ分は tally の基準時刻）。exists(k) を渡すとサイトに無い問題は外す */
   M.solvedRows = function (st, exists) {
     var stats = M.statsFrom(st), last = {}, out = [];
@@ -565,7 +602,7 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     Object.keys(stats).forEach(function (k) {
       var s = stats[k]; if (!(s.n > 0) || (exists && !exists(k))) return;
       var c = String(k).indexOf(':');
-      out.push({ k: k, s: k.slice(0, c), i: k.slice(c + 1), n: s.n, ok: s.ok, pct: M.pctAdj(s.ok, s.n), mastered: M.isMastered(s.ok, s.n), last: last[k] || 0 });
+      out.push({ k: k, s: k.slice(0, c), i: k.slice(c + 1), n: s.n, ok: s.ok, ng: s.ng, sc: s.sc, mastered: M.isMastered(s.sc), last: last[k] || 0 });
     });
     return out;
   };
@@ -619,7 +656,8 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     Object.keys(a.tally || {}).concat(Object.keys(b.tally || {})).forEach(function (k) { keys[k] = 1; });
     Object.keys(keys).forEach(function (k) {
       var ta = (a.tally || {})[k], tb = (b.tally || {})[k];
-      if (ta && tb) out.tally[k] = (ms(ta[2]) !== ms(tb[2])) ? (ms(ta[2]) > ms(tb[2]) ? ta : tb) : ((ta[1] | 0) >= (tb[1] | 0) ? ta : tb);
+      /* 基準・回数が同じなら、点数を持つ方（2026-12-17 より前の版のタブが畳んだ3要素の tally に負けない・テスト係 2026-12-18） */
+      if (ta && tb) out.tally[k] = (ms(ta[2]) !== ms(tb[2])) ? (ms(ta[2]) > ms(tb[2]) ? ta : tb) : ((ta[1] | 0) !== (tb[1] | 0) ? ((ta[1] | 0) > (tb[1] | 0) ? ta : tb) : (ta[3] != null || tb[3] == null ? ta : tb));
       else out.tally[k] = ta || tb;
     });
     /* ans */
@@ -654,18 +692,24 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
     });
     return out;
   };
-  /* 畳み込み: days より古い回答を tally へ（回数と○の回数だけ残す）。古い回は items を落として要約だけ残す（直近 keepRounds 回は丸ごと） */
+  /* 畳み込み: days より古い回答を tally へ（○の回数・回数・基準ms＋点数の途中の状態＝点数・最後に加点した日・その日の加点）。古い回は items を落として要約だけ残す（直近 keepRounds 回は丸ごと） */
   M.compact = function (st, now, days, keepRounds) {
     now = now || Date.now(); days = days || 45; keepRounds = keepRounds || 10;
     var cutoff = now - days * 86400000;
     var unfinished = {};
     M.roundNos(st).forEach(function (n) { var r = st.rounds[String(n)]; if (r && r.items && !r.sum && !ms(r.done)) unfinished[n] = 1; });
-    var olds = Object.keys(st.ans).filter(function (e) { var a = st.ans[e]; return ms(a.t) <= cutoff && !(a.r && unfinished[a.r]); })
-      .sort(function (x, y) { return ms(st.ans[x].t) - ms(st.ans[y].t); });
-    olds.forEach(function (e) {
-      var a = st.ans[e], k = M.key(a.s, a.i), t = st.tally[k] || (st.tally[k] = [0, 0, 0]);
-      if (ms(a.t) > ms(t[2])) { t[1]++; if (a.ok) t[0]++; t[2] = ms(a.t); }
-      delete st.ans[e];
+    /* 終わっていない回の古い回答は畳まない。その問題は、それより新しい回答も畳まない（基準の時刻がその回答を追い越すと数えられなくなるため・テスト係 2026-12-18） */
+    var keepFrom = {};
+    Object.keys(st.ans).forEach(function (e) { var a = st.ans[e]; if (ms(a.t) <= cutoff && a.r && unfinished[a.r]) { var k = M.key(a.s, a.i); if (keepFrom[k] == null || ms(a.t) < keepFrom[k]) keepFrom[k] = ms(a.t); } });
+    var olds = Object.keys(st.ans).filter(function (e) { var a = st.ans[e], k = M.key(a.s, a.i); return ms(a.t) <= cutoff && !(a.r && unfinished[a.r]) && !(keepFrom[k] != null && ms(a.t) >= keepFrom[k]); })
+      .map(function (e) { return { e: e, a: st.ans[e] }; }).sort(ansOrder);   /* statsFrom と同じ順（点数が同じになるように） */
+    olds.forEach(function (x) {
+      var a = x.a, k = M.key(a.s, a.i), t = st.tally[k] || (st.tally[k] = [0, 0, 0]);
+      if (ms(a.t) > ms(t[2])) {
+        var z = M.scoreStep(tallyZ(t), !!a.ok, ms(a.t));
+        t[1]++; if (a.ok) t[0]++; t[2] = ms(a.t); t[3] = z.sc; t[4] = z.d; t[5] = z.g;
+      }
+      delete st.ans[x.e];
     });
     var nos = M.roundNos(st), keepFrom = nos.length > keepRounds ? nos[nos.length - keepRounds] : 0;
     nos.forEach(function (n) {
@@ -1146,7 +1190,7 @@ function reviewCands(rec) {
     const s = st[k]; if (!s.n || !existsKey(k)) return;
     const i = k.indexOf(':'), site = k.slice(0, i), id = k.slice(i + 1);
     if (rec && rec.dels[site] && rec.dels[site].has(id)) return;
-    out.push({ s: site, i: id, pct: M.pctAdj(s.ok, s.n) });
+    out.push({ s: site, i: id, sc: s.sc, ng: s.ng });
   });
   return out;
 }
@@ -1612,7 +1656,7 @@ const R = { v: R_v, g: R_g, n: R_n, d: R_d, p: R_p };
 /* ================= 画面の状態と進み方 ================= */
 const V = { view: 'home', run: null, q: null };
 /* run = { kind:'round'|'weak'|'fav'|'prac', no, items:[[s,i,meta]], idx, prac, res:[{s,i,ok,pct}], back }
-   prac＝結果画面の「まちがえたN問にもう一度」（back.result で結果画面へ戻る・入れ子可）。2026-12-16 から記録する（r=0＝正答率に入る・回の○×と次の朝の×は変わらない・SNSゲートの問数には数えない）。
+   prac＝結果画面の「まちがえたN問にもう一度」（back.result で結果画面へ戻る・入れ子可）。2026-12-16 から記録する（r=0＝点数に入る・回の○×と次の朝の×は変わらない・SNSゲートの問数には数えない）。
    答えの画面の「🔁 もう一度」（その1問）は 2026-12-16 に廃止 */
 function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 function clearToasts() { document.querySelectorAll('.toast').forEach(t => t.remove()); }
@@ -1631,9 +1675,9 @@ function roundTitle(no) { const r = ST.rounds[String(no)]; return r ? roundName(
 const nextName = () => roundName(M.currentNo(ST) + 1, M.nextKind(ST), M.nextAllRev(ST));
 function nextDesc() {
   if (M.nextAllRev(ST)) return M.nextKind(ST) === 'am'
-    ? '復習だけの回＝新規なし。直前の夜で×だった問題を全部＋定着していない問題（正答率80%以下）を正答率の低い順に、合わせて100問'
-    : '復習だけの回＝新規なし。定着していない問題（正答率80%以下）を、5サイト20問ずつ・正答率の低い順に100問';
-  return M.nextKind(ST) === 'pm' ? '夜＝復習25問（正答率の低い順）＋新規75問' : '朝＝直前の夜で×だった問題を全部＋これまでに解いた問題を正答率の低い順（5サイトからバランスよく）で、復習80問＋新規20問（×が80問以上なら×を全部＋残りが新規）';
+    ? '復習だけの回＝新規なし。直前の夜で×だった問題を全部＋定着していない問題（80点未満）を点数の低い順に、合わせて100問'
+    : '復習だけの回＝新規なし。定着していない問題（80点未満）を、5サイト20問ずつ・点数の低い順に100問';
+  return M.nextKind(ST) === 'pm' ? '夜＝復習25問（点数の低い順）＋新規75問' : '朝＝直前の夜で×だった問題を全部＋これまでに解いた問題を点数の低い順（5サイトからバランスよく）で、復習80問＋新規20問（×が80問以上なら×を全部＋残りが新規）';
 }
 /* ホームの案内。shown＝すでに nextDesc() で復習だけの回の説明を出している（二重に出さない） */
 function allRevNote(shown) { const a = M.nextAllRevAt(ST); return M.nextAllRev(ST) && shown ? '' : '<div class="muted" id="allRevNote" style="margin-top:6px">📌 次の復習だけの回（新規なし）は 第' + a.no + '回（' + kindName(a.k) + '）</div>'; }
@@ -1704,22 +1748,42 @@ function favCardHtml() {
   const sel = gSites('fv'), on = s => sel.indexOf(s) >= 0, nSel = keys.filter(k => on(M.siteOfKey(k))).length;
   h += '<div class="muted">解くジャンル（いくつでも・数は ☆ の数）</div>' + genreRowHtml(SITES.filter(s => by[s]), by, on, s => "gToggle('fv','" + s + "')", "gAll('fv')")
     + (nSel ? '<div class="row" style="margin-top:8px"><span class="muted">解く：</span>' + [10, 20, 30].filter(n => n < nSel).concat([0]).map(n => '<button onclick="startFav(' + n + ')">' + (n ? n + '問' : 'ぜんぶ（' + nSel + '）') + '</button>').join('') + '</div>' : '<div class="note">解くジャンルを1つ以上えらんでください。</div>')
-    + '<div class="muted" style="margin-top:4px">ランダムに出ます。ここで解いた分も正答率に入ります（朝・夜の回は進みません。次の回の復習の選び方には使われます）。' + (sid() ? (favPending().length ? '<br>元のサイトへまだ送れていない ☆ が ' + favPending().length + ' 件あります（つながると送り直します）。<button type="button" class="btn-mini" onclick="flushFavQ()">今すぐ送る</button>' : '') : '合言葉が無いので、元のサイトのお気に入りには入っていません（合言葉を入れると送ります）。') + '</div>'
+    + '<div class="muted" style="margin-top:4px">ランダムに出ます。ここで解いた分も点数に入ります（朝・夜の回は進みません。次の回の復習の選び方には使われます）。' + (sid() ? (favPending().length ? '<br>元のサイトへまだ送れていない ☆ が ' + favPending().length + ' 件あります（つながると送り直します）。<button type="button" class="btn-mini" onclick="flushFavQ()">今すぐ送る</button>' : '') : '合言葉が無いので、元のサイトのお気に入りには入っていません（合言葉を入れると送ります）。') + '</div>'
     + '<details class="fold"><summary>一覧（' + keys.length + '件）</summary><ul class="favlist">' + keys.map(k => { const i = k.indexOf(':'), s = k.slice(0, i), id = k.slice(i + 1), L = itemLabel(s, id); return '<li><span class="chip s-' + s + '">' + SITE_ICON[s] + '</span><span class="fl"><b>' + esc(L.en) + '</b><span class="muted">' + esc(L.ja) + '</span></span>' + favBtnHtml(s, id) + '</li>'; }).join('') + '</ul></details>';
   return h + '</div>';
 }
-/* 定着のカード（2026-12-16 ジャンルをえらんで「定着率を上げる」）。mc＝M.masteryCounts の結果（by にサイトごとの数） */
+/* 定着のカード（2026-12-16 ジャンルをえらんで「定着率を上げる」・2026-12-17 点数制＋点数をえらぶ）。mc＝M.masteryCounts の結果（by にサイトごとの数・lv に点数ごとの数） */
+const SC_RULE = '1回目で○＝80点（その時点で定着）・×＝0点。2回目からは○で＋20点（1日に40点まで・100点で止まる）。定着（80点以上）の問題を×にすると60点に下がり、80点未満で×のときは点数はそのまま。○は①だけ（②③は×）。朝・夜・このコーナー・お気に入り・もう一度を全部数えます。';
 function weakCardHtml(mc) {
   mc = mc || M.masteryCounts(stats(), countKey);
-  let h = '<div class="card" id="weakCard"><h2>🏆 定着</h2><div class="grid2"><div class="stat"><b style="color:var(--ok)">' + mc.mastered + '</b><span>定着した問題（正答率80%超）</span></div><div class="stat"><b style="color:var(--mid)">' + mc.weak + '</b><span>まだ（80%以下）</span></div></div>'
-    + '<div class="muted" style="margin-top:8px">○は①だけ。正答率＝○÷解いた回数（朝・夜・このコーナー・お気に入り・もう一度を全部数える）。80%を超えたら「定着」＝1回目で○なら、その時点で定着です。90%以上は100%として数えます。</div>';
-  if (!mc.weak) return h + '<div class="muted" style="margin-top:8px">まだ（80%以下）の問題が出たら、ここから練習できます。</div></div>';
-  const by = {}; SITES.forEach(s => { by[s] = mc.by[s].weak; });
-  const sel = gSites('wk'), on = s => sel.indexOf(s) >= 0, n = SITES.filter(on).reduce((a, s) => a + by[s], 0);
-  h += '<div class="sub-h">定着率を上げる</div><div class="muted">解くジャンル（いくつでも・数は まだの問題）</div>' + genreRowHtml(SITES.filter(s => by[s]), by, on, s => "gToggle('wk','" + s + "')", "gAll('wk')")
-    + (n ? '<div class="row" style="margin-top:8px"><span class="muted">解く：</span>' + [10, 20, 30].filter(k => k < n).concat([0]).map(k => '<button onclick="startWeak(' + k + ')">' + (k ? k + '問' : 'ぜんぶ（' + n + '）') + '</button>').join('') + '</div>' : '<div class="note">解くジャンルを1つ以上えらんでください。</div>')
-    + '<div class="muted" style="margin-top:4px">正答率の低い順。ここで解いた分も正答率に入ります（朝・夜の回は進みません。次の回の復習の選び方には使われます）。</div>';
+  let h = '<div class="card" id="weakCard"><h2>🏆 定着</h2><div class="grid2"><div class="stat"><b style="color:var(--ok)">' + mc.mastered + '</b><span>定着した問題（80点以上）</span></div><div class="stat"><b style="color:var(--mid)">' + mc.weak + '</b><span>まだ（80点未満）</span></div></div>'
+    + '<div class="muted" style="margin-top:8px">' + SC_RULE + '</div>';
+  if (!(mc.mastered + mc.weak)) return h + '<div class="muted" style="margin-top:8px">解いた問題ができたら、ここから点数・ジャンルをえらんで練習できます。</div></div>';
+  /* 点数（いくつでも）×ジャンル（いくつでも）。ボタンの数は、もう片方でえらんでいるものの中の数 */
+  const lvs = wkLevels(), lvOn = x => lvs.indexOf(x) >= 0;
+  const sel = gSites('wk'), on = s => sel.indexOf(s) >= 0;
+  const shown = SITES.filter(s => mc.by[s].mastered + mc.by[s].weak > 0);
+  const by = {}; SITES.forEach(s => { by[s] = lvs.reduce((a, x) => a + (mc.by[s].lv[x] || 0), 0); });
+  const lvCnt = {}; M.SC_LEVELS.forEach(x => { lvCnt[x] = SITES.filter(on).reduce((a, s) => a + (mc.by[s].lv[x] || 0), 0); });
+  const n = SITES.filter(on).reduce((a, s) => a + by[s], 0);
+  h += '<div class="sub-h">定着率を上げる（点数・ジャンルをえらんで解く）</div>'
+    + '<div class="muted">点数（いくつでも・数は えらんだジャンルの問題）</div>' + levelRowHtml(lvOn, lvCnt)
+    + '<div class="muted" style="margin-top:8px">解くジャンル（いくつでも・数は えらんだ点数の問題）</div>' + genreRowHtml(shown, by, on, s => "gToggle('wk','" + s + "')", "gAll('wk')")
+    + (n ? '<div class="row" style="margin-top:8px"><span class="muted">解く：</span>' + [10, 20, 30].filter(k => k < n).concat([0]).map(k => '<button onclick="startWeak(' + k + ')">' + (k ? k + '問' : 'ぜんぶ（' + n + '）') + '</button>').join('') + '</div>'
+      : '<div class="note">' + (!lvs.length ? '点数を1つ以上えらんでください。' : !sel.length ? '解くジャンルを1つ以上えらんでください。' : 'えらんだ点数・ジャンルの問題はありません。') + '</div>')
+    + '<div class="muted" style="margin-top:4px">点数の低い順（同じ点なら×の多い順）。ここで解いた分も点数に入ります（朝・夜の回は進みません。次の回の復習の選び方には使われます）。</div>';
   return h + '</div>';
+}
+/* 点数をえらぶ（2026-12-17）。えらんだ点数は cfg の wkLv（PC・スマホで同じ）。はじめは まだ（0・20・40・60点）＝前の「定着率を上げる」と同じ */
+const LV_WEAK = [0, 20, 40, 60];
+function wkLevels() { const v = cfg().wkLv; return Array.isArray(v) ? M.SC_LEVELS.filter(x => v.indexOf(x) >= 0) : LV_WEAK.slice(); }
+function lvToggle(x) { const v = wkLevels(), j = v.indexOf(x); if (j >= 0) v.splice(j, 1); else v.push(x); setCfg('wkLv', M.SC_LEVELS.filter(y => v.indexOf(y) >= 0)); repaintGenre('wk'); }
+function lvSet(list) { setCfg('wkLv', list.slice()); repaintGenre('wk'); }
+function levelRowHtml(on, cnt) {
+  const lvs = wkLevels(), same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  return '<div class="gsel lvsel" role="group" aria-label="点数">' + M.SC_LEVELS.map(x => '<button type="button" class="lv ' + (M.isMastered(x) ? 'lv-hi' : 'lv-lo') + (on(x) ? ' on' : '') + '" data-lv="' + x + '" aria-pressed="' + (on(x) ? 'true' : 'false') + '" onclick="lvToggle(' + x + ')">' + (on(x) ? '✓ ' : '') + x + '点 <small>' + (cnt[x] || 0) + '</small></button>').join('')
+    + (same(lvs, LV_WEAK) ? '' : '<button type="button" class="all lv-weak" onclick="lvSet(LV_WEAK)">まだ（0〜60点）</button>')
+    + (same(lvs, M.SC_LEVELS) ? '' : '<button type="button" class="all lv-all" onclick="lvSet(M.SC_LEVELS)">すべての点数</button>') + '</div>';
 }
 /* ---------- ジャンル（サイト）をえらぶ（2026-12-16・いくつでも） ----------
    定着率を上げる（wk）・お気に入り（fv）は、えらばなかったサイトを cfg の wkOff / fvOff に残す（PC・スマホで同じ・はじめは全部えらんだ状態）。
@@ -1859,15 +1923,15 @@ function nextUnanswered() {
 async function startWeak(n) {
   $('#app').innerHTML = '<div class="card"><div class="muted">問題データを読んでいます…</div></div>';
   await loadAll(false);
-  const sites = gSites('wk'), st = stats(), keys = M.pickWeak(st, n, M.rng('w|' + Date.now()), existsKey, sites);
-  const unread = M.pickWeak(st, 0, M.rng(), null, sites.filter(s => !DT.d[s]));   /* 読み込めていないサイトの まだ の問題（消えたのではなく出せないだけ） */
+  const sites = gSites('wk'), lvs = wkLevels(), st = stats(), keys = M.pickWeak(st, n, M.rng('w|' + Date.now()), existsKey, sites, lvs);
+  const unread = M.pickWeak(st, 0, M.rng(), null, sites.filter(s => !DT.d[s]), lvs);   /* 読み込めていないサイトの、えらんだ点数の問題（消えたのではなく出せないだけ） */
   const uname = () => SITES.filter(s => unread.some(k => M.siteOfKey(k) === s)).map(s => SITE_NAME[s]).join('・');
-  if (!keys.length) { go('home'); return toast(unread.length ? uname() + ' の問題データを読み込めていないので、その ' + unread.length + '問は今は出せません' : 'えらんだジャンルに、まだ（80%以下）の問題はありません'); }
+  if (!keys.length) { go('home'); return toast(unread.length ? uname() + ' の問題データを読み込めていないので、その ' + unread.length + '問は今は出せません' : 'えらんだ点数・ジャンルの問題はありません'); }
   if (unread.length) toast(uname() + ' を読み込めていないので、その ' + unread.length + '問は入っていません');
   V.run = { kind: 'weak', no: 0, items: keys.map(k => { const i = k.indexOf(':'); return [k.slice(0, i), k.slice(i + 1), {}]; }), idx: 0, prac: false, res: [] };
   V.view = 'q'; renderQ(); window.scrollTo(0, 0);
 }
-/* まちがえた問題にもう一度（2026-12-16 から記録する＝正答率に入る・r=0。回の○×は変わらない） */
+/* まちがえた問題にもう一度（2026-12-16 から記録する＝点数に入る・r=0。回の○×は変わらない） */
 function startPrac(items, back) {
   V.run = { kind: 'prac', no: 0, items, idx: 0, prac: true, res: [], back };
   V.view = 'q'; renderQ(); window.scrollTo(0, 0);
@@ -1904,8 +1968,8 @@ function renderQ() {
   if (R[Q.s].bind) R[Q.s].bind(Q);
   const first = document.querySelector('.ci, .q-stem input, textarea'); if (first && window.innerWidth > 600) first.focus();
 }
-function statChip(Q) { const s = stats()[M.key(Q.s, Q.i)]; if (!s || !s.n) return '<span class="chip">🆕 はじめて</span>'; return '<span class="chip">🔢 ' + s.n + '回　正答率 ' + M.pctAdj(s.ok, s.n) + '%</span>'; }
-/* 採点・付け直しのあと、問題の上の数（回数・正答率）を今の記録に（使い手係 2026-12-16） */
+function statChip(Q) { const s = stats()[M.key(Q.s, Q.i)]; if (!s || !s.n) return '<span class="chip">🆕 はじめて</span>'; return '<span class="chip">🔢 ' + s.n + '回　' + s.sc + '点' + (M.isMastered(s.sc) ? '（定着）' : '') + '</span>'; }
+/* 採点・付け直しのあと、問題の上の数（回数・点数）を今の記録に（使い手係 2026-12-16） */
 function paintStat() { const el = $('#qStat'), Q = V.q; if (el && Q) el.innerHTML = statChip(Q); }
 /* 提出＝答えを見せる。selfOnly（Gimmy・DET・表現メモ・空欄）なら自己採点。一致したらその場で①、ヒントを見ていたら② */
 function submitQ(selfOnly) {
@@ -1951,7 +2015,7 @@ function gradeQ(pct) {
 function record(pct) {
   const Q = V.q, run = V.run; if (!Q) return;
   Q.pct = pct;
-  /* もう一度（prac）も記録する（2026-12-16）＝正答率に入る。r=0 なので回の○×・次の朝の×は変わらない */
+  /* もう一度（prac）も記録する（2026-12-16）＝点数に入る。r=0 なので回の○×・次の朝の×は変わらない */
   Q.eid = M.newEid();
   M.putAnswer(ST, Q.eid, { r: run.kind === 'round' ? run.no : 0, s: Q.s, i: Q.i, p: pct, t: Date.now() });
   save();
@@ -2047,7 +2111,7 @@ function renderResult() {
   const rr = root.kind === 'round' ? ST.rounds[String(root.no)] : null;
   const keepNote = rr ? 'この回の○×' + (rr.k === 'pm' ? 'と、次の朝に出る×' : '') + 'はそのまま' : '';
   let h = '<div class="card" style="text-align:center"><div style="font-size:19px;font-weight:700">' + esc(title) + '</div><div class="grid2" style="margin-top:10px"><div class="stat"><b style="color:var(--ok)">' + ok + '</b><span>○</span></div><div class="stat"><b style="color:var(--ng)">' + ng + '</b><span>×（②③）</span></div></div>'
-    + '<div class="muted" style="margin-top:8px">' + res.length + '問を記録しました' + (run.prac ? '（正答率に入ります' + (keepNote ? '。' + keepNote : '') + '）' : '') + (run.kind === 'round' && M.nextKind(ST) === 'am' ? '　次の朝は、×の' + ng + '問を全部復習します' : '') + '</div></div>';
+    + '<div class="muted" style="margin-top:8px">' + res.length + '問を記録しました' + (run.prac ? '（点数に入ります' + (keepNote ? '。' + keepNote : '') + '）' : '') + (run.kind === 'round' && M.nextKind(ST) === 'am' ? '　次の朝は、×の' + ng + '問を全部復習します' : '') + '</div></div>';
   h += '<div class="card"><ul class="rounds" style="padding:0;margin:0">' + SITES.filter(s => by[s].n).map(s => '<li><span class="chip s-' + s + '">' + SITE_ICON[s] + ' ' + esc(SITE_NAME[s]) + '</span><span class="right"><span class="ok">○' + by[s].ok + '</span>　<span class="ng">×' + (by[s].n - by[s].ok) + '</span></span></li>').join('') + '</ul></div>';
   const toRes = run.back && run.back.result;
   if (run.kind === 'round' && M.roundDone(ST, run.no)) {
@@ -2055,7 +2119,7 @@ function renderResult() {
       + '<div style="margin-top:10px"><button class="pri big" onclick="startRound()">' + nextName() + 'を始める</button></div></div>';
   }
   h += '<div class="next-row">' + (wrong.length ? '<button class="pri" onclick="pracWrong()">🔁 まちがえた' + wrong.length + '問にもう一度</button>' : '') + (toRes ? '<button onclick="backFromPrac()">もとの結果に戻る</button>' : '') + '<button class="' + (wrong.length ? '' : 'pri') + '" onclick="go(\'home\')">ホームへ</button></div>'
-    + (wrong.length ? '<div class="muted" style="margin-top:6px">もう一度で解いた分も正答率に入ります' + (keepNote ? '（' + keepNote + '）' : '') + '。</div>' : '');
+    + (wrong.length ? '<div class="muted" style="margin-top:6px">もう一度で解いた分も点数に入ります' + (keepNote ? '（' + keepNote + '）' : '') + '。</div>' : '');
   V.wrong = wrong;
   $('#app').innerHTML = h;
 }
@@ -2102,12 +2166,12 @@ function renderListBody() {
   const shown = SITES.filter(s => rows.some(r => r.s === s)), cnt = {}; hit.forEach(r => { cnt[r.s] = (cnt[r.s] || 0) + 1; });
   const on = s => L.off.indexOf(s) < 0, g = hit.filter(r => on(r.s)), nW = g.filter(r => !r.mastered).length;
   const list = g.filter(r => L.st === 'all' || (L.st === 'weak' ? !r.mastered : r.mastered));
-  const SORT = { new: (a, b) => b.last - a.last, low: (a, b) => a.pct - b.pct || b.n - a.n || b.last - a.last, many: (a, b) => b.n - a.n || a.pct - b.pct || b.last - a.last };
+  const SORT = { new: (a, b) => b.last - a.last, low: (a, b) => a.sc - b.sc || b.ng - a.ng || b.last - a.last, many: (a, b) => b.n - a.n || a.sc - b.sc || b.last - a.last };
   list.sort(SORT[L.sort] || SORT.new);
   const seg = (v, label) => '<button class="' + (L.st === v ? 'on' : '') + '" onclick="lsSet(\'st\',\'' + v + '\')">' + label + '</button>';
   ctl.innerHTML = '<div class="muted" style="margin-top:10px">ジャンル（いくつでも・数は 見つかった問題）</div>' + genreRowHtml(shown, cnt, on, s => "lsToggle('" + s + "')", 'lsAll()')
     + '<div class="row" style="margin-top:10px"><span class="seg">' + seg('all', 'すべて ' + g.length) + seg('weak', 'まだ ' + nW) + seg('ok', '定着 ' + (g.length - nW)) + '</span>'
-    + '<select class="ls-sort" aria-label="並び順" onchange="lsSet(\'sort\', this.value)">' + [['new', '最近解いた順'], ['low', '正答率の低い順'], ['many', '解いた回数の多い順']].map(o => '<option value="' + o[0] + '"' + (L.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>';
+    + '<select class="ls-sort" aria-label="並び順" onchange="lsSet(\'sort\', this.value)">' + [['new', '最近解いた順'], ['low', '点数の低い順'], ['many', '解いた回数の多い順']].map(o => '<option value="' + o[0] + '"' + (L.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>';
   if (!rows.length) { body.innerHTML = '<div class="muted">まだ解いた問題がありません。</div>'; return; }
   const more = list.length - L.lim;
   const fail = failedSites(), loading = SITES.filter(s => !DT.d[s] && !DT.err[s]);
@@ -2119,7 +2183,7 @@ function renderListBody() {
 function lsRowHtml(r) {
   const L = itemLabel(r.s, r.i);
   return '<li><span class="chip s-' + r.s + '" title="' + esc(SITE_NAME[r.s]) + '">' + SITE_ICON[r.s] + '</span><span class="fl"><b>' + esc(L.en) + '</b>' + (L.ja ? '<span class="muted">' + esc(L.ja) + '</span>' : '')
-    + '<span class="ls-meta">' + r.n + '回中 ○' + r.ok + '・正答率 ' + r.pct + '%・' + (r.mastered ? '<span class="okc">定着</span>' : '<span class="midc">まだ</span>') + (r.last ? '・最後 ' + fmtDay(r.last) : '') + '</span></span>' + favBtnHtml(r.s, r.i) + '</li>';
+    + '<span class="ls-meta">' + r.n + '回中 ○' + r.ok + '・' + r.sc + '点・' + (r.mastered ? '<span class="okc">定着</span>' : '<span class="midc">まだ</span>') + (r.last ? '・最後 ' + fmtDay(r.last) : '') + '</span></span>' + favBtnHtml(r.s, r.i) + '</li>';
 }
 function lsInput(v) { const L = lsState(); L.q = v; L.lim = LS_STEP; renderListBody(); }
 function lsSet(k, v) { const L = lsState(); L[k] = v; L.lim = LS_STEP; renderListBody(); }
