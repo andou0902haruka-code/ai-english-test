@@ -129,6 +129,9 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
 .rsnk{background:linear-gradient(transparent 55%,rgba(230,120,0,.28) 55%);border-radius:2px}
 .hw{display:inline-block;min-width:1.4em;border-radius:5px;background:var(--soft);color:var(--sub);line-height:1.35;padding:0 2px}
 .photo{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:12px;background:var(--soft);display:block}
+/* DET 写真問題の「どこについて書くか」の赤い枠（2026-12-25・DET サイトと同じ）。写真は 3:2 で切り抜いてあるので、枠は％でずれない */
+.ph-wrap{position:relative;margin-bottom:10px}
+.ph-box{position:absolute;box-sizing:border-box;border:3px solid #ff3b30;border-radius:6px;box-shadow:0 0 0 2px rgba(255,255,255,.9);pointer-events:none}
 .rng{font-size:14.5px;color:var(--ng);line-height:1.6;margin-top:4px} .rok{font-size:15.5px;line-height:1.7;margin-top:2px}
 .why{font-size:12.5px;color:var(--sub);margin-top:3px}
 .cbad{color:var(--ng);text-decoration:line-through;font-weight:600} .cmiss{color:var(--ok);text-decoration:underline;font-weight:700}
@@ -1536,6 +1539,19 @@ function maskHTML(s, m) {
   return esc(s.slice(0, j)) + box + esc(s.slice(j + m.length));
 }
 const photoURL = p => 'https://images.unsplash.com/photo-' + p + '?w=900&h=600&fit=crop&auto=format&q=70';
+/* DET 写真問題: どこについて書くか（2026-12-25・DET サイトの wpxImg/wpxQ と同じ）。k.fb＝赤い枠（写真に対する％ [x,y,幅,高さ]・複数可・空＝写真全体）、
+   k.ft＝短い説明（覚える表現の訳は入れない）。「Perhaps…」の文は「推測できることを」の言い方。ft の無い表現（DET が古い版のまま等）は前のお題のまま */
+function detPhotoHtml(k) {
+  const ph = (DT.d.d || {}).photos || [];
+  const box = (k.fb || []).map(b => '<div class="ph-box" style="left:' + (+b[0]) + '%;top:' + (+b[1]) + '%;width:' + (+b[2]) + '%;height:' + (+b[3]) + '%"></div>').join('');
+  return '<div class="ph-wrap"><img class="photo" alt="お題の写真" src="' + esc(photoURL(ph[k.p] || '')) + '">' + box + '</div>';
+}
+function detPhotoQ(k) {
+  if (!k.ft) return k.ask || ('この写真の' + k.q + 'について、英語で1文で述べなさい。');
+  const box = (k.fb || []).length, guess = !!k.ask || /^Perhaps\b/.test(k.s || '');
+  if (guess) return box ? '写真の赤い枠の部分（' + k.ft + '）を見て、推測できることを英語で1文で述べなさい。' : '写真全体を見て、' + k.ft + 'を推測して、英語で1文で述べなさい。';
+  return box ? '写真の赤い枠の部分（' + k.ft + '）について、英語で1文で述べなさい。' : '写真全体（' + k.ft + '）について、英語で1文で述べなさい。';
+}
 const rulPlan = k => k.cat === 'plan', rulX = k => rulPlan(k) ? '△ ' : '✗ ';
 const rulExact = t => String(t || '').trim().replace(/\s+/g, ' ').replace(/[’‘]/g, "'").replace(/[“”]/g, '"');
 const R_d = {
@@ -1545,7 +1561,7 @@ const R_d = {
     const ta = p => '<textarea class="ta" id="detTa" placeholder="' + esc(p) + '" autocapitalize="sentences" spellcheck="false"></textarea>';
     let h = head;
     if (g === 'wpx') {
-      h += '<img class="photo" alt="お題の写真" src="' + esc(photoURL(ph[k.p] || '')) + '" style="margin-bottom:10px"><div class="big" style="font-weight:700">' + esc(k.ask || ('この写真の' + k.q + 'について、英語で1文で述べなさい。')) + '</div>'
+      h += detPhotoHtml(k) + '<div class="big" style="font-weight:700">' + esc(detPhotoQ(k)) + '</div>'
         + (f === 'w' ? ta('ここに英語で書く（書かずに声に出して言ってもOK）') : '<div class="muted" style="margin-top:8px">写真を見て、声に出して1文で言ってから「答えを見る」。</div>')
         + '<div class="row" style="margin-top:8px"><button type="button" id="detH" onclick="detHint()">ヒント：使う表現（見ると②まで＝×）</button></div><div id="detHint" class="muted" style="margin-top:6px"></div>';
     } else if (g === 'rul') {
@@ -1563,7 +1579,7 @@ const R_d = {
   ans(Q, r) {
     const k = Q.it, g = k._g, typed = r.yours || '', ph = (DT.d.d || {}).photos || [];
     let h = '';
-    if (g === 'wpx') h += '<img class="photo" alt="お題の写真" src="' + esc(photoURL(ph[k.p] || '')) + '" style="margin-bottom:10px">';
+    if (g === 'wpx') h += detPhotoHtml(k);
     else h += (g === 'rul' ? '' : '<div class="muted">' + esc(k.ja) + '</div>') + '<div style="font-weight:700;margin:4px 0 10px">' + esc(k.sja) + '</div>';
     if (detMode() === 'w' && !typed) h += '<div class="muted" style="margin-bottom:8px">あなたの文：（書いていません）</div>';
     /* 「英語をかくす」で隠すのは .det-en（模範の文・テンプレ・答えの語が緑で出る「あなたの文」）。代わりに .det-hid（🔊 は残す＝聞いて書ける）（2026-12-17） */
