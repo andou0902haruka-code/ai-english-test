@@ -69,7 +69,7 @@ button:disabled{opacity:.45;cursor:default}
 .judge{text-align:center;font-size:1.05rem;font-weight:700;margin:12px 0 6px} .judge.ok{color:var(--ok)} .judge.ng{color:var(--ng)}
 textarea.ta{width:100%;min-height:84px;font:inherit;font-size:16px;line-height:1.6;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
 .next-row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
-.next-row .pri{flex:1;padding:13px}
+.next-row .pri{flex:1 1 auto;padding:13px}   /* auto＝文字の幅を下回らない（並びきらなければ次の段へ）。flex:1 だと横のボタンが長いと縦長につぶれた（2026-12-27 使い手係） */
 details.fold{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:14px}
 details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
 .note{font-size:12.5px;color:var(--sub);background:var(--soft);border-radius:8px;padding:7px 10px;margin-top:8px}
@@ -1672,7 +1672,7 @@ const R = { v: R_v, g: R_g, n: R_n, d: R_d, p: R_p };
 /* ================= 画面の状態と進み方 ================= */
 const V = { view: 'home', run: null, q: null };
 /* run = { kind:'round'|'weak'|'fav'|'prac', no, items:[[s,i,meta]], idx, prac, res:[{s,i,ok,pct}], back }
-   prac＝結果画面の「まちがえたN問にもう一度」（back.result で結果画面へ戻る・入れ子可）。2026-12-16 から記録する（r=0＝点数に入る・回の○×と次の朝の×は変わらない・SNSゲートの問数には数えない）。
+   prac＝結果画面の「まちがえたN問にもう一度」（back.result で結果画面へ戻る・入れ子可）。quit＝途中でやめた（×があれば結果画面から もう一度 できる。回はここまでに解いた分を全部・定着/お気に入りはこの画面の分・2026-12-27）。2026-12-16 から記録する（r=0＝点数に入る・回の○×と次の朝の×は変わらない・SNSゲートの問数には数えない）。
    答えの画面の「🔁 もう一度」（その1問）は 2026-12-16 に廃止 */
 function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 function clearToasts() { document.querySelectorAll('.toast').forEach(t => t.remove()); }
@@ -2084,10 +2084,16 @@ function hasDraft() {
 function quitRun() {
   const run = V.run; if (!run) return go('home');
   if (hasDraft() && !confirm('書きかけの答えは消えます。やめますか？')) return;
-  if (run.kind === 'round') { flush(); go('home'); return toast('ここまでの分は記録ずみです。続きはホームから。'); }
   if (run.back && run.back.result && run.res.length) { stopAud(); run.quit = true; V.view = 'result'; return renderResult(); }   /* 結果からのもう一度を途中でやめた＝ここまでの結果（記録ずみ）を見せる */
   if (run.back) return backFromPrac();
+  if (run.kind === 'round') flush();
+  /* 回・定着コーナー・お気に入りを途中でやめた（2026-12-27 ユーザー）: ここまでに解いた分に×があれば、ここまでの結果＋「まちがえたN問にもう一度」。×が無ければ前と同じくホームへ。
+     回は、この回でここまでに解いた分を全部（前に途中でやめた分も・ホームの「残りN問」と合う）。定着コーナー・お気に入りは、この画面で解いた分 */
+  const ng = run.kind === 'round' ? M.roundAnswers(ST, run.no).some(a => a && !a.ok) : run.res.some(x => !x.ok);
+  if (ng) { stopAud(); clearToasts(); run.quit = true; V.view = 'result'; renderResult(); window.scrollTo(0, 0); return; }
   go('home');
+  if (run.kind === 'round') toast('ここまでの分は記録ずみです。続きはホームから。');
+  else if (run.res.length) toast('ここまでの' + run.res.length + '問は記録ずみです。');
 }
 function backFromPrac() {
   const b = V.run && V.run.back; stopAud();
@@ -2117,24 +2123,26 @@ function finishRun() {
 function renderResult() {
   const run = V.run; if (!run) return go('home');
   let res = run.res;
+  /* 回は、途中でやめたときも終わったときも回の答えから（採点の付け直し・前に途中でやめた分・ほかの端末の分も入る） */
   if (run.kind === 'round') { const a = M.roundAnswers(ST, run.no); res = run.items.map((it, i) => a[i] ? { s: it[0], i: it[1], ok: !!a[i].ok, pct: a[i].p } : null).filter(Boolean); }
   const ok = res.filter(x => x.ok).length, ng = res.length - ok;
   const by = {}; SITES.forEach(s => { by[s] = { ok: 0, n: 0 }; }); res.forEach(x => { by[x.s].n++; if (x.ok) by[x.s].ok++; });
   const wrong = res.filter(x => !x.ok).map(x => [x.s, x.i, { r: 0 }]);
-  const title = run.kind === 'round' ? roundTitle(run.no) + ' おわり' : run.kind === 'weak' ? '🏆 定着率を上げる おわり' : run.kind === 'fav' ? '⭐ お気に入り おわり' : run.quit ? '🔁 もう一度（途中でやめました）' : '🔁 もう一度 おわり';
+  const title = (run.kind === 'round' ? roundTitle(run.no) : run.kind === 'weak' ? '🏆 定着率を上げる' : run.kind === 'fav' ? '⭐ お気に入り' : '🔁 もう一度') + (run.quit ? '（途中でやめました）' : ' おわり');
+  const left = run.kind === 'round' && run.quit ? M.roundLeft(ST, run.no, EX) : 0, canGo = left > 0 && M.currentNo(ST) === run.no;   /* 途中でやめた回の残り（この回がまだ今の回なら続きを解ける） */
   /* もとの回（朝・夜）。もう一度の入れ子でもたどる。keepNote＝もう一度で変わらないもの（朝の回に「次の朝の×」は出さない・回でなければ出さない） */
   let root = run; while (root.prac && root.back) root = root.back.run;
   const rr = root.kind === 'round' ? ST.rounds[String(root.no)] : null;
   const keepNote = rr ? 'この回の○×' + (rr.k === 'pm' ? 'と、次の朝に出る×' : '') + 'はそのまま' : '';
   let h = '<div class="card" style="text-align:center"><div style="font-size:19px;font-weight:700">' + esc(title) + '</div><div class="grid2" style="margin-top:10px"><div class="stat"><b style="color:var(--ok)">' + ok + '</b><span>○</span></div><div class="stat"><b style="color:var(--ng)">' + ng + '</b><span>×（②③）</span></div></div>'
-    + '<div class="muted" style="margin-top:8px">' + res.length + '問を記録しました' + (run.prac ? '（点数に入ります' + (keepNote ? '。' + keepNote : '') + '）' : '') + (run.kind === 'round' && M.nextKind(ST) === 'am' ? '　次の朝は、×の' + ng + '問を全部復習します' : '') + '</div></div>';
+    + '<div class="muted" style="margin-top:8px">' + (run.quit ? 'ここまでに解いた' : '') + res.length + '問を記録しました' + (run.prac ? '（点数に入ります' + (keepNote ? '。' + keepNote : '') + '）' : '') + (canGo ? '。残り' + left + '問は、あとでホームからでも続けられます' : '') + (run.kind === 'round' && !run.quit && M.nextKind(ST) === 'am' ? '　次の朝は、×の' + ng + '問を全部復習します' : '') + '</div></div>';
   h += '<div class="card"><ul class="rounds" style="padding:0;margin:0">' + SITES.filter(s => by[s].n).map(s => '<li><span class="chip s-' + s + '">' + SITE_ICON[s] + ' ' + esc(SITE_NAME[s]) + '</span><span class="right"><span class="ok">○' + by[s].ok + '</span>　<span class="ng">×' + (by[s].n - by[s].ok) + '</span></span></li>').join('') + '</ul></div>';
   const toRes = run.back && run.back.result;
   if (run.kind === 'round' && M.roundDone(ST, run.no)) {
     h += '<div class="card"><div style="margin-bottom:6px;font-weight:700">次は ' + nextName() + '</div><div class="muted">' + nextDesc() + '。朝・夜は順番の名前で、時刻では分けません。いつでも始められます（あとでホームからでも）。</div>'
       + '<div style="margin-top:10px"><button class="pri big" onclick="startRound()">' + nextName() + 'を始める</button></div></div>';
   }
-  h += '<div class="next-row">' + (wrong.length ? '<button class="pri" onclick="pracWrong()">🔁 まちがえた' + wrong.length + '問にもう一度</button>' : '') + (toRes ? '<button onclick="backFromPrac()">もとの結果に戻る</button>' : '') + '<button class="' + (wrong.length ? '' : 'pri') + '" onclick="go(\'home\')">ホームへ</button></div>'
+  h += '<div class="next-row">' + (wrong.length ? '<button class="pri" onclick="pracWrong()">🔁 まちがえた' + wrong.length + '問にもう一度</button>' : '') + (toRes ? '<button onclick="backFromPrac()">もとの結果に戻る</button>' : '') + (canGo ? '<button onclick="resumeRound()">続ける（残り' + left + '問）</button>' : '') + '<button class="' + (wrong.length ? '' : 'pri') + '" onclick="go(\'home\')">ホームへ</button></div>'
     + (wrong.length ? '<div class="muted" style="margin-top:6px">もう一度で解いた分も点数に入ります' + (keepNote ? '（' + keepNote + '）' : '') + '。</div>' : '');
   V.wrong = wrong;
   $('#app').innerHTML = h;
