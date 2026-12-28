@@ -84,6 +84,8 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
 .wpic{margin:12px auto 0;max-width:260px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#fff;color:#4a5568}
 .wpic svg,.wpic img{display:block;width:100%;height:auto}
 .wpic figcaption{font-size:.85rem;line-height:1.5;padding:6px 10px;text-align:center}
+.ppic .wpic{margin:2px auto 12px}
+.ppic .wpic img{aspect-ratio:16/9;object-fit:cover}
 .diff-box{text-align:center;font-size:1.02rem;margin:8px 0;line-height:1.7;word-break:break-word}
 .diff-box .ok{color:var(--ok)} .diff-box .ng{color:var(--ng);text-decoration:line-through} .diff-box .miss{color:var(--ng);background:var(--ng-bg);border-radius:4px;padding:0 3px}
 .ex-box{background:var(--soft);border-radius:10px;padding:9px 12px;font-size:.95rem;line-height:1.6}
@@ -1025,7 +1027,10 @@ const PARSE = {
   p(html) {
     const phrases = new Function('return [' + sliceLiteral(html, 'const PHRASES = [', '\n];').replace(/\n\];$/, '\n]'))();
     const byId = {}; phrases.forEach(p => { byId[String(p.id)] = p; });
-    return { list: phrases, byId, n: phrases.length };
+    /* 表現の絵（表現メモの PHRASE_PICS。無い・読めないときは絵なしで動く） */
+    let pics = {};
+    try { pics = new Function('return {' + sliceLiteral(html, 'const PHRASE_PICS = {', '\n};').replace(/\n\};$/, '\n}'))(); } catch (e) { pics = {}; }
+    return { list: phrases, byId, pics, n: phrases.length };
   }
 };
 async function loadSite(s, force) {
@@ -1695,10 +1700,17 @@ function coreHintOf(p) {
   for (let i = 0; i < la.length; i++) for (let j = 0; j < lb.length; j++) { let k = 0; while (i + k < la.length && j + k < lb.length && la[i + k] === lb[j + k]) k++; if (k > best) { best = k; at = i; } }
   return best >= 2 && best < A.length ? A.slice(at, at + best).join(' ') + ' …' : '';
 }
+/* 表現の絵（2026-12-29）。問題の画面から出す（日本語の文のすぐ下）。絵のデータは表現メモのページの PHRASE_PICS、画像は表現メモの pics/。
+   答えを出すときも同じ並びで描き直す（reveal）ので、問題の頭はこの関数ひとつで作る */
+function phrasePic(p) { const d = DT.d.p; return d && d.pics ? wordPicHtml(d.pics, p, 0, BASE.p + 'pics/') : ''; }
+function pnHeadHtml(p) {
+  const pic = phrasePic(p);
+  return '<div class="test-ja">' + esc(p.ja) + '</div>' + (p.scene ? '<div class="test-scene">🎬 場面：' + esc(p.scene) + '</div>' : '') + (pic ? '<div class="ppic">' + pic + '</div>' : '');
+}
 const R_p = {
   ask(Q) {
     const p = Q.it;
-    return '<div class="test-ja">' + esc(p.ja) + '</div>' + (p.scene ? '<div class="test-scene">🎬 場面：' + esc(p.scene) + '</div>' : '')
+    return pnHeadHtml(p)
       + '<div class="hint-line">英文は隠れています。まず<b>声に出して</b>言ってみましょう（知っている表現で意味が伝わればOK）。</div>'
       + '<div class="next-row"><button class="pri" onclick="submitQ(true)">👁 答えを見る</button><button onclick="pnHintMenu()">💡 ヒント</button></div><div id="hintBox"></div>';
   },
@@ -2061,7 +2073,7 @@ function reveal(r) {
   else body.querySelectorAll('.next-row').forEach(e => e.classList.add('hidden'));
   body.querySelectorAll('.pre-note').forEach(e => e.classList.add('hidden'));   /* 「空欄のまま提出すると…」などの提出前の案内は消す（2026-12-10） */
   if (Q.s === 'g') body.innerHTML = '<div class="g-ja">' + esc(Q.it.ja) + '</div>';
-  if (Q.s === 'p') body.innerHTML = '<div class="test-ja">' + esc(Q.it.ja) + '</div>' + (Q.it.scene ? '<div class="test-scene">🎬 場面：' + esc(Q.it.scene) + '</div>' : '');
+  if (Q.s === 'p') body.innerHTML = pnHeadHtml(Q.it);
   if (Q.s === 'd') body.innerHTML = '';
   let h = R[Q.s].ans(Q, r);
   if (r.match) {
