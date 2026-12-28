@@ -81,6 +81,9 @@ details.fold summary{cursor:pointer;color:var(--sub);font-weight:600}
 .q-sent .ci{font:inherit;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;padding:0 2px;margin:0 0 0 1px;border:none;border-bottom:2px solid var(--v);border-radius:4px 4px 0 0;background:rgba(44,122,123,.12);color:inherit;letter-spacing:1px}
 .q-sent .ci:focus{outline:2px solid var(--v);outline-offset:1px}
 .ans-line{font-size:1.15rem;font-weight:700;text-align:center;color:var(--v)}
+.wpic{margin:12px auto 0;max-width:260px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#fff;color:#4a5568}
+.wpic svg,.wpic img{display:block;width:100%;height:auto}
+.wpic figcaption{font-size:.85rem;line-height:1.5;padding:6px 10px;text-align:center}
 .diff-box{text-align:center;font-size:1.02rem;margin:8px 0;line-height:1.7;word-break:break-word}
 .diff-box .ok{color:var(--ok)} .diff-box .ng{color:var(--ng);text-decoration:line-through} .diff-box .miss{color:var(--ng);background:var(--ng-bg);border-radius:4px;padding:0 3px}
 .ex-box{background:var(--soft);border-radius:10px;padding:9px 12px;font-size:.95rem;line-height:1.6}
@@ -981,7 +984,10 @@ const PARSE = {
     let merged = {};
     try { merged = new Function('return {' + sliceLiteral(html, 'const MERGED_INTO = {', '\n};').replace(/\n\};$/, '\n}'))(); } catch (e) { merged = {}; }
     const byId = {}; words.forEach(w => { byId[String(w.id)] = w; });
-    return { list: words, byId, merged, n: words.length };
+    /* 単語の絵（英単語ノートの WORD_PICS。無い・読めないときは絵なしで動く） */
+    let pics = {};
+    try { pics = new Function('return {' + sliceLiteral(html, 'const WORD_PICS = {', '\n};').replace(/\n\};$/, '\n}'))(); } catch (e) { pics = {}; }
+    return { list: words, byId, merged, pics, n: words.length };
   },
   g(html) {
     const m = /const DATA = (\{[\s\S]*?\});\nconst ALL/.exec(html); if (!m) throw new Error('Gimmy の DATA が見つからない');
@@ -1334,6 +1340,56 @@ function markTarget(sent, target) {
   const e = esc(sent); if (!target) return e;
   return e.replace(new RegExp('\\b(' + esc(target).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')\\b', 'i'), '<b>$1</b>');
 }
+/* 単語の絵（2026-12-29）。部品は英単語ノートと同じもの（正本 .claude/skills_assets/vocab-note/pics/scene.js を build.py が流し込む）。
+   絵のデータは英単語ノートのページの WORD_PICS、画像は英単語ノートの pics/。絵は1つ目の意味の絵＝ほかの意味を出題したときは出さない */
+/* PICS:JS:BEGIN */
+/* 単語の絵（2026-12-29）。正本はこのファイル（.claude/skills_assets/vocab-note/pics/scene.js）。
+   英単語ノート（inject.py）とまとめ学習（matome/build.py）に同じものを流し込む。
+   sceneSvg: 短い指示文 → SVG。1行1部品（;区切り）・画面は320×180
+   絵文字 x y 大きさ [r=回転] [f=1 左右反転] [o=濃さ]
+   A x1 y1 x2 y2 [色]=矢印  L x1 y1 x2 y2 色 太さ=線  R x y w h 色 [角丸]=四角
+   C x y r 色=丸  P 色 パス=塗り  S 色 太さ パス=線画  T 文字 x y 大きさ [色]  B 色=背景 */
+function sceneSvg(src, alt) {
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let bg = '#eef4fb', h = '';
+  src.split(';').map(s => s.trim()).filter(Boolean).forEach(s => {
+    const a = s.split(/\s+/), k = a[0];
+    if (k === 'B') bg = a[1];
+    else if (k === 'A') {
+      const [x1, y1, x2, y2] = a.slice(1, 5).map(Number), c = a[5] || '#e0533d', t = Math.atan2(y2 - y1, x2 - x1);
+      const p = (d, w) => (x2 - d * Math.cos(t) + w * Math.sin(t)).toFixed(1) + ',' + (y2 - d * Math.sin(t) - w * Math.cos(t)).toFixed(1);
+      h += `<path d="M${x1},${y1}L${p(14, 0)}" stroke="${c}" stroke-width="7" stroke-linecap="round"/><path d="M${x2},${y2}L${p(20, 12)}L${p(20, -12)}Z" fill="${c}"/>`;
+    }
+    else if (k === 'L') h += `<path d="M${a[1]},${a[2]}L${a[3]},${a[4]}" stroke="${a[5]}" stroke-width="${a[6]}" stroke-linecap="round"/>`;
+    else if (k === 'R') h += `<rect x="${a[1]}" y="${a[2]}" width="${a[3]}" height="${a[4]}" fill="${a[5]}" rx="${a[6] || 0}"/>`;
+    else if (k === 'C') h += `<circle cx="${a[1]}" cy="${a[2]}" r="${a[3]}" fill="${a[4]}"/>`;
+    else if (k === 'P') h += `<path d="${a.slice(2).join(' ')}" fill="${a[1]}"/>`;
+    else if (k === 'S') h += `<path d="${a.slice(3).join(' ')}" fill="none" stroke="${a[1]}" stroke-width="${a[2]}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    else {
+      const t = k === 'T', b = t ? a.slice(1) : a, x = +b[1], y = +b[2], z = b[3], o = {};
+      b.slice(4).forEach(v => { const m = v.split('='); if (m[1]) o[m[0]] = m[1]; });
+      const tr = (o.f || o.r) ? ` transform="translate(${x} ${y}) rotate(${o.r || 0}) scale(${o.f ? -1 : 1} 1) translate(${-x} ${-y})"` : '';
+      h += `<text x="${x}" y="${y}" font-size="${z}" text-anchor="middle" dominant-baseline="central"${t ? ` font-weight="700" fill="${b[4] || '#334'}"` : ''}${o.o ? ` opacity="${o.o}"` : ''}${tr}>${esc(b[0].replace(/_/g, ' '))}</text>`;
+    }
+  });
+  return `<svg viewBox="0 0 320 180" role="img" aria-label="${esc(alt || '')}" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="180" fill="${bg}"/>${h}</svg>`;
+}
+/* 答えの画面に出す絵。pics = WORD_PICS（語の id → [指示文 または '@', ひとこと]）。
+   '@' は画像（base + id + '.webp'。作り直したら '@2' のように版を付ける＝古い写しを使わない）。
+   絵は1つ目の意味に合わせてあるので、ほかの意味を出題したとき（si が 0 以外）は出さない */
+function wordPicHtml(pics, w, si, base) {
+  const p = pics && w ? pics[String(w.id)] : null;
+  if (!p || (si | 0) !== 0) return '';
+  const cap = String(p[1] || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const v = p[0].charAt(0) === '@' ? p[0].slice(1) : null;
+  const body = v !== null
+    ? '<img src="' + (base || '') + w.id + '.webp' + (v ? '?v=' + v : '') + '" alt="' + cap + '" width="680" height="453" onerror="this.style.visibility=\'hidden\'">'
+    : sceneSvg(p[0], p[1]);
+  return '<figure class="wpic">' + body + (cap ? '<figcaption>' + cap + '</figcaption>' : '') + '</figure>';
+}
+if (typeof module !== 'undefined') module.exports = { sceneSvg, wordPicHtml };
+/* PICS:JS:END */
+function vocabPic(w, si) { const d = DT.d.v; return d && d.pics ? wordPicHtml(d.pics, w, si, BASE.v + 'pics/') : ''; }
 /* 問題の形を決める（出題時に1回）。穴埋め以外は「意味を思い出す」（2026-12-13 4択をやめた。前の版で組んだ回の f:'e2j' もこの形で出す） */
 function prepVocab(Q) {
   const w = Q.it, senses = w.senses || [], meta = Q.meta || {};
@@ -1384,7 +1440,8 @@ const R_v = {
       /* 意味を思い出す: 意味を全部（1つ目を大きく・ほかは小さく）＋発音記号。例文などは採点ボタンのあとのカードに全部あるので、ここでは繰り返さない */
       h += '<div class="ans-line">' + esc(Q.answer) + '</div>'
         + (w.senses || []).map((x, i) => i === Q.si || !x || !x.ja ? '' : '<div class="q-sub">' + esc((x.pos ? x.pos + '　' : '') + x.ja) + '</div>').join('')
-        + (w.ipa ? '<div class="q-sub"><span class="w-ipa">' + esc(w.ipa) + '</span></div>' : '');   /* 🔊 は上の英単語のすぐ下に出たまま＝ここでは繰り返さない */
+        + (w.ipa ? '<div class="q-sub"><span class="w-ipa">' + esc(w.ipa) + '</span></div>' : '')   /* 🔊 は上の英単語のすぐ下に出たまま＝ここでは繰り返さない */
+        + vocabPic(w, Q.si);
       Q.extraHtml = vocabCardHtml(w, -1);
       return h;
     }
@@ -1392,6 +1449,7 @@ const R_v = {
     const sameW = normAns(Q.answer) === normAns(w.word);
     h += '<div class="ans-line">' + esc(Q.answer) + '</div>';
     h += '<div class="ans-word">' + spk(AUDIO.v(w), w.word) + (sameW ? '' : '<b>' + esc(w.word) + '</b>') + (w.ipa ? '<span class="w-ipa" style="margin:0 6px">' + esc(w.ipa) + '</span>' : '') + '<span class="muted">' + esc(s.ja || '') + '</span></div>';
+    h += vocabPic(w, Q.si);
     if (s.ex) h += '<div class="ex-box" style="margin-top:10px"><div class="ex-en">' + spk(AUDIO.vex(w, Q.si), s.ex) + '<span>' + markTarget(s.ex, s.target || w.word) + '</span></div>' + (s.exJa ? '<div class="ex-ja">' + esc(s.exJa) + '</div>' : '') + '</div>';
     Q.extraHtml = vocabCardHtml(w, Q.si);   /* 長いので採点ボタンのあとに（reveal が足す） */
     return h;
