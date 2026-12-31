@@ -230,6 +230,8 @@ mark.dk{background:var(--dk);color:inherit;padding:1px 0} mark.hl{background:var
 .tf-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px} .tf-tabs button{font-size:12.5px;padding:6px 10px;text-align:left} .tf-tabs button.on{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:700}
 .tf-detl{list-style:none;margin:8px 0 0;padding:0;font-size:13.5px} .tf-detl li{margin:5px 0;line-height:1.5}
 .tf-g{font-family:Georgia,"Times New Roman",serif;font-size:15px} .tf-slot{color:var(--sub);border-bottom:1px dashed var(--sub)}
+.tf-use{font-size:13px;color:var(--sub);background:var(--soft);border-radius:10px;padding:6px 10px;margin-bottom:10px}
+.tf-used-r{padding:7px 0;border-top:1px dashed var(--line)} .tf-used-r:first-of-type{border-top:0} .tf-used-s{font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:0 5px;white-space:nowrap}
 .tf-kp{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px} .tf-kp span{font-family:Georgia,"Times New Roman",serif;font-size:14.5px;background:var(--soft);border-radius:8px;padding:3px 9px}
 .tf-pts{margin:8px 0 0;padding-left:20px;font-size:13.5px;line-height:1.6}
 .tf-sent{padding:9px 0;border-top:1px solid var(--line)} .tf-sent:first-of-type{border-top:none}
@@ -417,11 +419,13 @@ mark.dk{background:var(--dk);color:inherit;padding:1px 0} mark.hl{background:var
     }
     return { items: out, ch: first };
   };
-  /* DET: 1問ずつジャンルをランダム。話題別（top）は同じ話題を3問続ける。残り枠が3問未満なら話題別は引かない（他に無ければ引く） */
+  /* DET: 1問ずつジャンルをランダム。話題別（top）は同じ話題を3問続ける。残り枠が3問未満なら話題別は引かない（他に無ければ引く）
+     tf の印がある問題（＝その回の TOEFL のメール・ディスカッションの模範解答で使っている表現。2026-12-30 ユーザー）を先に入れる */
   M.pickDet = function (items, k, rng) {
-    var byG = {};
+    var byG = {}, out = [];
+    var tf = items.filter(function (x) { return x.tf; });
+    if (tf.length) { out = M.shuffle(tf, rng).slice(0, Math.max(0, k)); items = items.filter(function (x) { return !x.tf; }); }
     items.forEach(function (x) { (byG[x.g] = byG[x.g] || []).push(x); });
-    var out = [];
     while (out.length < k) {
       var left = k - out.length;
       var genres = Object.keys(byG).filter(function (g) { return byG[g].length; });
@@ -442,15 +446,34 @@ mark.dk{background:var(--dk);color:inherit;padding:1px 0} mark.hl{background:var
     }
     return out;
   };
-  /* 表現メモ: 登録週の新しい週から。週の中は Bizmate（biz）を先に、そのあと他のジャンルをランダム */
+  /* 表現メモの新規（2026-12-30 ユーザー）:
+     1) その回の TOEFL の4題の答えに使える表現（tf）を 8問まで。話すとき（インタビュー・復唱）に使えるもの（tfs）を先に。
+        足りなければ、ほかの題の TOEFL の表現（tfa）で8問まで（これも話す方を先に）
+     2) 残りは Bizmate の表現（biz）を、追加した日時の新しい順（at。無ければ登録週）
+     3) それでも足りなければ、今までのきまり＝登録週の新しい週から（TOEFL の表現は、その題の回のために最後まで残す）
+     items = [{ i, wk, biz, at, tf, tfs, tfa }] */
+  M.PHRASE_TF = 8;
   M.pickPhrase = function (items, k, rng) {
-    var out = [];
-    byWeekDesc(items).forEach(function (grp) {
-      if (out.length >= k) return;
-      var biz = grp.filter(function (x) { return x.biz; }), rest = grp.filter(function (x) { return !x.biz; });
-      out = out.concat(M.shuffle(biz, rng), M.shuffle(rest, rng));
-    });
-    return out.slice(0, k);
+    var out = [], used = {};
+    var take = function (arr, n) { arr.forEach(function (x) { if (out.length < n && !used[x.i]) { used[x.i] = 1; out.push(x); } }); };
+    var sp = function (arr) { return M.shuffle(arr.filter(function (x) { return x.tfs; }), rng).concat(M.shuffle(arr.filter(function (x) { return !x.tfs; }), rng)); };
+    var lk = items.filter(function (x) { return x.tf; }), oth = items.filter(function (x) { return !x.tf && x.tfa; });
+    var cap = Math.min(k, M.PHRASE_TF);
+    if (lk.length) take(sp(lk), cap);
+    if (oth.length && out.length < cap) take(sp(oth), cap);
+    var biz = M.shuffle(items.filter(function (x) { return x.biz && !x.tfa; }), rng)
+      .map(function (x, i) { return { x: x, i: i }; })
+      .sort(function (a, b) { return (ms(b.x.at) - ms(a.x.at)) || (a.x.wk === b.x.wk ? 0 : (a.x.wk < b.x.wk ? 1 : -1)) || (a.i - b.i); })
+      .map(function (y) { return y.x; });
+    take(biz, k);
+    if (out.length < k) byWeekDesc(items.filter(function (x) { return !used[x.i] && !x.tfa; })).forEach(function (grp) { take(M.shuffle(grp, rng), k); });
+    if (out.length < k) take(sp(items.filter(function (x) { return !used[x.i]; })), k);
+    return out;
+  };
+  /* TOEFL サイトの短文制作の id（XS-g01 など）→ DET サイトの id（sup:g01 など） */
+  M.detIdOfToefl = function (id) {
+    var m = /^X([SRTK])-(.+)$/.exec(String(id)); if (!m) return '';
+    return { S: 'sup', R: 'rul', T: 'top', K: 'rsn' }[m[1]] + ':' + m[2];
   };
 
   /* ---------- 回の組み立て ----------
@@ -459,7 +482,7 @@ mark.dk{background:var(--dk);color:inherit;padding:1px 0} mark.hl{background:var
        prevNight: [{s,i,ok,sc,ng}] | null,   朝: 直前の夜の回の全問（ok＝○か・sc＝いまの点数・ng＝×の回数）。×は全部復習に入る
        review: [{s,i,sc,ng}],                夜・朝・復習だけの回: このアプリで解いた全問題（サイトに今もあるもの）
        allRev: 復習だけの回か（M.isAllRevRound(no)）。朝でも夜でも,
-       cands: { v:[{i,wk,cz,sd}], g:[{i}], n:[{i,ch,no,sub}], d:[{i,g,tp}], p:[{i,wk,biz}] },  新規の候補（未解答・未削除）
+       cands: { v:[{i,wk,cz,sd}], g:[{i}], n:[{i,ch,no,sub}], d:[{i,g,tp,tf}], p:[{i,wk,biz,at,tf,tfs,tfa}] },  新規の候補（未解答・未削除）
        nsCh: 前の朝の章（夜の回のとき）,
        rng, canCloze(id)（英単語の穴埋めを作れるか。無ければ cands.v の cz）
      }
@@ -1124,7 +1147,7 @@ const PARSE = {
     const SUPCAT = { g: '📐 文法の幅', d: '🧠 考えの深さ・つなぎ', v: '📚 語彙', e: '🎬 体験を生き生きと', s: '🏁 書き出し・まとめ' };
     const catName = (list, id) => { const c = (list || []).find(x => x.id === id); return c ? (c.icon + ' ' + c.name) : id; };
     const G = [
-      { id: 'wpx', short: '📷 写真', items: (MODELS.wpx || []).flatMap(c => c.items.map(k => Object.assign({}, k, { _cat: c.icon + ' ' + c.name }))) },
+      /* 写真を見て文を書く問題（wpx・198問）は持ってこない（2026-12-30 ユーザー）。前に解いた分も、復習・定着・一覧に出さない（記録は残る） */
       { id: 'sup', short: '🚀 表現', items: (MODELS.sup || []).map(k => Object.assign({}, k, { _cat: SUPCAT[k.cat] || k.cat })) },
       { id: 'rul', short: '✏️ ルール', items: (MODELS.rul || []).map(k => Object.assign({}, k, { _cat: catName(MODELS.rulCats, k.cat) })) },
       { id: 'top', short: '🗂 話題別', items: (MODELS.top || []).map(k => Object.assign({}, k, { _cat: catName(MODELS.topCats, k.cat), _tp: k.cat })) },
@@ -1172,7 +1195,9 @@ const existsKey = k => { const i = k.indexOf(':'); return has(k.slice(0, i), k.s
 /* 回の残りを数えるときの「ある」判定。まだ読めていないサイト・電波がなく古い写しで動いているサイトの問題は「ある」扱い（回を勝手に終わらせない）。
    読めたサイトのデータに無い問題（サイトで消えた・統合された）だけ「ない」＝数えない */
 const siteStale = s => !DT.d[s] || !!(DT.info[s] && DT.info[s].from === 'cache-offline');
-const EX = (s, i) => siteStale(s) || has(s, i);
+/* もう二度と出さない問題＝DET の写真を見て書く問題（wpx。2026-12-30 から持ってこない）。前の版で作った回に残っていても、電波の有無に関係なく「ない」＝残りに数えない・待たせない（テスト係 2026-12-30） */
+const GONE = (s, i) => s === 'd' && /^wpx:/.test(String(i));
+const EX = (s, i) => !GONE(s, i) && (siteStale(s) || has(s, i));
 
 /* ================= 各サイトの「解いた・削除した」を読む（Firestore・読むだけ） ================= */
 function ids(o) { return o ? Object.keys(o) : []; }
@@ -1245,7 +1270,9 @@ function flushFavQ() {
   if (!sid() || SY.favBusy) return Promise.resolve(0);
   const ks = favPending(); if (!ks.length) return Promise.resolve(0);
   SY.favBusy = true; let n = 0;
-  return ks.reduce((p, k) => p.then(() => { const f = ST.fav[k], c = k.indexOf(':'), s = k.slice(0, c), i = k.slice(c + 1); return siteFav(s, i, !!f.on, f.t).then(() => { favWritten(s, i, f.t); n++; }).catch(e => { console.warn('fav flush', k, e); }); }), Promise.resolve())
+  return ks.reduce((p, k) => p.then(() => { const f = ST.fav[k], c = k.indexOf(':'), s = k.slice(0, c), i = k.slice(c + 1);
+    if (s === 'd' && f.on && !GONE(s, i) && !item(s, i)) return;   /* DET の ☆ は問題の中身ごと書く。データをまだ読めていなければ、読めてから送る（送ったことにしない・テスト係 2026-12-30） */
+    return siteFav(s, i, !!f.on, f.t).then(() => { favWritten(s, i, f.t); n++; }).catch(e => { console.warn('fav flush', k, e); }); }), Promise.resolve())
     .then(() => { SY.favBusy = false; if (n) { repaintFavCard(); if (favPending().length === 0) toast('元のサイトへ ☆ を ' + n + ' 件送りました'); } return n; });
 }
 /* サイトの文書を「読んで→直して→書く」。fn(data) は新しい文書の中身を返す（data は無ければ null） */
@@ -1268,6 +1295,7 @@ function siteFav(s, i, on, t) {
     const SEP = '\u0001', key = k => 'fav' + SEP + id + SEP + k, stamp = k => { st[key(k)] = now; };
     const old = S.fav[id] || {};
     if (Math.max(+old.t || 0, +st[key('t')] || 0) >= now) return null;   /* サイトで入れた・外した時刻の方が新しい */
+    if (on && !it) return null;   /* 問題データが無い（もう持ってこない写真問題・まだ読めていない）☆ は書けない＝サイト側の ☆ を消さない（テスト係 2026-12-30） */
     Object.keys(old).forEach(stamp);   /* いまある項目は全部「変えた」印（外すときは消した印になる） */
     if (on && it) {
       /* すでに ★ なら fr（どのコーナーで付けたか）などを持ち回る＝お気に入りの復習の形式が変わらない */
@@ -1302,8 +1330,23 @@ function canCloze(w) {
 const isSundaiWord = w => !!(w && ((w.src === 'note' && /^駿台単語\//.test(String(w.srcRef || '').trim())) || (w.tags || []).indexOf('駿台単語') >= 0));
 const isBizPhrase = p => !!(p && p.src === 'note' && /^bizmate/i.test(String(p.srcRef || '').trim()));
 /* 新規の候補を作る（サイトのデータ − サイトで削除 − サイトで解いた − このアプリで解いた/回に入れた） */
-function buildCands(rec) {
-  const st = stats(), inRound = {};
+/* tf（2026-12-30）＝その回の TOEFL の題（[['t','em:EMS01'],…]）。渡すと、その題に合う問題に印を付ける:
+   ・DET: メール・ディスカッションの「DETの表現で書いた解答例」で使っている項目（det）→ tf
+   ・表現メモ: その題の答えから作った表現（PHRASES の tf: 'iv:music' など）→ tf。話す題（iv・lr）のものは tfs。TOEFL の表現はどれも tfa */
+function tfLinks(tf) {
+  const tasks = {}, det = {}, detOf = {}, td = DT.d.t;
+  (tf || []).forEach(it => {
+    const id = String(it[1]); tasks[id] = 1;
+    const x = td && td.byId[id]; if (!x) return;
+    const add = d => { const k = M.detIdOfToefl(d[0]); if (!k) return; det[k] = 1; const a = detOf[k] || (detOf[k] = []); if (a.indexOf(id) < 0) a.push(id); };
+    (x.models || []).forEach(m => (m.det || []).forEach(add));   /* 書く題＝DET の表現で書いた解答例 */
+    (x.det || []).forEach(add);                                    /* 話す題＝模範解答に入っている DET の表現（TOEFL サイトの speaking_det_links） */
+  });
+  return { tasks, det, detOf };   /* detOf＝DET の問題 → 使える題（印に種類を出す） */
+}
+function buildCands(rec, tf) {
+  const st = stats(), inRound = {}, lk = tfLinks(tf);
+  const tfOf = x => (Array.isArray(x.tf) ? x.tf : x.tf ? [x.tf] : []).map(String);
   Object.keys(ST.rounds).forEach(n => { (ST.rounds[n].items || []).forEach(it => { inRound[M.key(it[0], it[1])] = 1; }); });
   const used = (s, i) => { const k = M.key(s, i); return !!(st[k] && st[k].n) || !!inRound[k]; };
   const c = { v: [], g: [], n: [], d: [], p: [] };
@@ -1315,8 +1358,8 @@ function buildCands(rec) {
   }
   if (gd) gd.list.forEach(x => { const i = String(x.id); if (rec.dels.g.has(i) || rec.solved.g.has(i) || used('g', i)) return; c.g.push({ i }); });
   if (nd) nd.list.forEach(x => { const i = String(x.id); if (rec.dels.n.has(i) || rec.solved.n.has(i) || used('n', i)) return; c.n.push({ i, ch: nd.chOf(x), no: x.no, sub: x.sub || '' }); });
-  if (dd) dd.list.forEach(x => { const i = String(x.id); if (rec.solved.d.has(i) || used('d', i)) return; c.d.push({ i, g: x._g, tp: x._tp || '' }); });
-  if (pd) pd.list.forEach(x => { const i = String(x.id); if (rec.dels.p.has(i) || rec.solved.p.has(i) || used('p', i)) return; c.p.push({ i, wk: weekKeyOf(x.savedAt), biz: isBizPhrase(x) }); });
+  if (dd) dd.list.forEach(x => { const i = String(x.id); if (rec.solved.d.has(i) || used('d', i)) return; c.d.push({ i, g: x._g, tp: x._tp || '', tf: lk.det[i] ? 1 : 0 }); });
+  if (pd) pd.list.forEach(x => { const i = String(x.id); if (rec.dels.p.has(i) || rec.solved.p.has(i) || used('p', i)) return; const t = tfOf(x), hit = t.filter(k => lk.tasks[k]); c.p.push({ i, wk: weekKeyOf(x.savedAt), biz: isBizPhrase(x), at: Date.parse(x.savedAt) || 0, tfa: t.length ? 1 : 0, tf: hit.length ? 1 : 0, tfs: (hit.length ? hit : t).some(k => /^(iv|lr):/.test(k)) ? 1 : 0 }); });
   return c;
 }
 /* このアプリで解いた全問題（サイトに今もある・削除されていない）＝夜の復習の候補 */
@@ -1909,7 +1952,7 @@ function tfPrompt(it, ja) {
 /* ---- 書く（メール・ディスカッション） ---- */
 function tfAskW(Q) {
   const W = TF_W[Q.it._tk];
-  return tfHead(Q) + tfPrompt(Q.it, false)
+  return tfHead(Q) + tfPrompt(Q.it, false) + tfUsedHtml(Q, false)
     + '<div class="tf-bar"><span class="tf-ck" id="tfCk">' + tfMMSS(W.sec) + '</span><span id="tfWc">0語</span><span class="muted">' + W.goal + '</span></div>'
     + '<textarea class="ta tf-ed" id="tfEd" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="ここに英語で書きます"></textarea>'
     + '<div class="note hidden" id="tfOver">時間です。本番ではここで終わります。練習では、書き終えてから進めます。</div>'
@@ -2085,7 +2128,7 @@ function tfAskS(Q) {
   const spoken = tfRunNo() > 0 && tfLS(TF_SPOKEN)[Q.i] === tfRunNo();
   return tfHead(Q)
     + (lr ? '<div class="tf-prompt"><p>' + esc(it.scene) + '</p><p class="tf-ja">' + esc(it.sceneJa || '') + '</p></div>'
-      : '<div class="tf-prompt"><p>You will be asked four questions about one topic. You have 45 seconds to answer each question.</p><p class="tf-ja">テーマ: ' + esc(it.ja || '') + '</p></div>')
+      : '<div class="tf-prompt"><p>You will be asked four questions about one topic. You have 45 seconds to answer each question.</p><p class="tf-ja">テーマ: ' + esc(it.ja || '') + '</p></div>' + tfUsedHtml(Q, false))
     + '<div class="tf-phase" id="tfPh"><div class="muted">' + (lr ? '文が1回ずつ、' + it.sents.length + '文流れます。音が鳴ったら、そのまま声に出してくり返します。文は画面に出ません。' : '質問は音声だけで、' + it.qs.length + 'つ流れます。音が鳴ったら45秒で答えます。準備の時間はありません。') + '</div>'
     + (spoken ? '<div class="note">この題は、前に最後まで話し終えています。答えを見て、採点だけできます。</div><div class="next-row"><button class="pri" onclick="tfSkip(true)">答えを見て採点する</button><button onclick="tfStart()">▶ もう一度話す</button></div></div>'
       : '<div class="next-row"><button class="pri" onclick="tfStart()">▶ 始める</button><button onclick="tfSkip()">話さずに答えを見る</button></div></div>');
@@ -2186,7 +2229,7 @@ function tfNextNote() {
   /* 復習だけの回＝前に解いた題から。まだ1題も解いていない種類があれば、その種類は新しい題（題の印と合わせる・使い手係 2026-12-30） */
   const kinds = {}; if (!same && M.nextAllRev(ST)) Object.keys(M.toeflSolved(ST)).forEach(id => { kinds[M.toeflKind(id)] = 1; });
   const nk = M.TOEFL.filter(k => kinds[k]).length;
-  return '。問題を解き終えたらひと休みして、最後に TOEFL の4題（メール・ディスカッション・復唱・インタビュー。' + (same ? '直前の夜と同じ題' : nk === M.TOEFL.length ? '前に解いた題から' : nk ? '前に解いた題から。まだ解いていない種類は新しい題' : '新しい題') + '）';
+  return '。問題を解き終えたらひと休みして、最後に TOEFL の4題（メール・ディスカッション・復唱・インタビュー。' + (same ? '直前の夜と同じ題' : nk === M.TOEFL.length ? '前に解いた題から' : nk ? '前に解いた題から。まだ解いていない種類は新しい題' : '新しい題') + '）。DET と表現メモの新しい問題は、その題の答えに使える表現から先に出します（🎓 の印）';
 }
 function nextDesc() {
   if (M.nextAllRev(ST)) return (M.nextKind(ST) === 'am'
@@ -2207,22 +2250,23 @@ function renderHome() {
   let h = '';
   /* 今の回 */
   h += '<div class="card"><h2>📅 今の回</h2>';
-  if (!r) h += '<div class="muted">まず第1回（夜）＝新規100問（5サイト×20問）から始めます。次の朝は、夜で×だった問題を全部復習します。回は始めたときに中身が決まり、PCとスマホで同じ順番になります。' + (TF_ON ? '毎回の最後に TOEFL の4題（メール・ディスカッション・復唱・インタビュー）が付きます。夜は新しい題、次の朝は同じ題、復習だけの回は前に解いた題です。問題を解き終えたら、ひと休みと「まちがえた問題にもう一度」をはさんでから TOEFL へ進みます。' : '') + '</div><div style="margin-top:12px"><button class="pri big" onclick="startRound()">第1回（夜）を始める</button></div>';
+  if (!r) h += '<div class="muted">まず第1回（夜）＝新規100問（5サイト×20問）から始めます。次の朝は、夜で×だった問題を全部復習します。回は始めたときに中身が決まり、PCとスマホで同じ順番になります。' + (TF_ON ? '毎回の最後に TOEFL の4題（メール・ディスカッション・復唱・インタビュー）が付きます。夜は新しい題、次の朝は同じ題、復習だけの回は前に解いた題です。DET と表現メモの新しい問題は、その題の答えに使える表現から先に出します（🎓 の印）。問題を解き終えたら、ひと休みと「まちがえた問題にもう一度」をはさんでから TOEFL へ進みます。' : '') + '</div><div style="margin-top:12px"><button class="pri big" onclick="startRound()">第1回（夜）を始める</button></div>';
   else if (r.sum || !r.items) h += '<div class="muted">古い回の記録だけがあります。</div><div style="margin-top:12px"><button class="pri big" onclick="startRound()">' + nextName() + 'を始める</button></div>';
   else if (left > 0 && !(+r.done || 0)) {
-    const done = r.items.length - left, nT = tfCount(r.items), nMain = r.items.length - nT;   /* nMain＝TOEFL の題を除いた問題数 */
+    const nT = tfCount(r.items), nMain = r.items.length - nT;   /* nMain＝TOEFL の題を除いた問題数 */
     /* 残りが TOEFL の題だけ（100問のあとのひと休みから出てきた）＝「TOEFL のN題へ進む」と、×があれば「まちがえたN問にもう一度」も出す（使い手係 2026-12-30） */
-    const ansH = M.roundAnswers(ST, no), onlyT = nT > 0 && !r.items.some((it, i) => it[0] !== 't' && !ansH[i]);
-    const ngH = onlyT ? r.items.filter((it, i) => it[0] !== 't' && ansH[i] && !ansH[i].ok).length : 0;
+    const ansH = M.roundAnswers(ST, no), onlyT = nT > 0 && !r.items.some((it, i) => it[0] !== 't' && !ansH[i] && EX(it[0], it[1]));   /* もう出ない問題（データに無い）は「まだ」に数えない */
+    const ngH = onlyT ? r.items.filter((it, i) => it[0] !== 't' && ansH[i] && !ansH[i].ok && EX(it[0], it[1])).length : 0;
+    const totH = r.items.filter((it, i) => ansH[i] || EX(it[0], it[1])).length, goneH = r.items.length - totH;   /* もう出ない問題を除いた数（進み具合の分母） */
     h += '<div style="font-size:17px;font-weight:700">' + roundTitle(no) + '　<span class="muted">' + fmtDay(r.t) + '</span></div>'
-      + '<div class="bar"><i style="width:' + Math.round(done / r.items.length * 100) + '%"></i></div>'
-      + '<div class="muted">' + (onlyT ? nMain + '問おわり　<b style="color:var(--ink)">残り TOEFL ' + left + '題</b>　' : done + ' / ' + r.items.length + '問　<b style="color:var(--ink)">残り ' + left + '問</b>　') + (r.rev ? '復習 ' + r.rev + '・新規 ' + (nMain - r.rev) : '新規 ' + nMain) + (nT ? '・TOEFL ' + nT + '題' : '') + (r.nsCh ? '　Nextstage: ' + esc(r.nsCh) : '') + '</div>'
+      + '<div class="bar"><i style="width:' + Math.round((totH - left) / Math.max(1, totH) * 100) + '%"></i></div>'
+      + '<div class="muted">' + (onlyT ? (nMain - goneH) + '問おわり　<b style="color:var(--ink)">残り TOEFL ' + left + '題</b>　' : (totH - left) + ' / ' + totH + '問　<b style="color:var(--ink)">残り ' + left + '問</b>　') + (r.rev ? '復習 ' + r.rev + '・新規 ' + (nMain - r.rev) : '新規 ' + nMain) + (nT ? '・TOEFL ' + nT + '題' : '') + (r.nsCh ? '　Nextstage: ' + esc(r.nsCh) : '') + '</div>'
       + (nMain < 100 ? '<div class="note">この回は' + nMain + '問' + (nT ? '＋TOEFL ' + nT + '題' : '') + 'です（' + (r.all ? '定着していない問題がこれだけだったため' : '新規にできる問題が足りなかったため') + '）。</div>' : '')
       + (onlyT ? '<div style="margin-top:12px"><button class="pri big" onclick="resumeRound()">TOEFL の' + left + '題へ進む</button></div>' + (ngH ? '<div style="margin-top:8px"><button class="big" onclick="restRound(true)">🔁 まちがえた' + ngH + '問にもう一度</button></div>' : '')
         : '<div style="margin-top:12px"><button class="pri big" onclick="resumeRound()">続ける（残り ' + left + '問）</button></div>');
   } else {
     /* ○×は TOEFL の題を除いた問題で数える（TOEFL は○×・点数に入れない）。畳まれた答え（46日より前）は×に数えない（テスト係 2026-12-30） */
-    const ans = M.roundAnswers(ST, no).filter((a, i) => r.items[i][0] !== 't'), ok = ans.filter(a => a && a.ok).length, ng = ans.filter(a => a && !a.ok).length, nT = tfCount(r.items);
+    const ans = M.roundAnswers(ST, no).filter((a, i) => r.items[i][0] !== 't' && (a || !GONE(r.items[i][0], r.items[i][1]))), ok = ans.filter(a => a && a.ok).length, ng = ans.filter(a => a && !a.ok).length, nT = tfCount(r.items);   /* 答えないまま持ってこなくなった問題（DET の写真問題）は問題数に入れない */
     h += '<div style="font-size:17px;font-weight:700">' + roundTitle(no) + ' おわり　<span class="muted">' + fmtDay(r.t) + '</span></div>'
       + '<div class="muted">' + (ok + ng ? '○ ' + ok + '　× ' + ng + '　／ ' : '') + ans.length + '問' + (nT ? '　＋TOEFL ' + nT + '題' : '') + '</div>'
       + '<div style="margin-top:12px"><button class="pri big" onclick="startRound()">' + nextName() + 'を始める</button></div>'
@@ -2381,15 +2425,20 @@ function startRoundAnyway() { const no = M.currentNo(ST); buildAndStart(no + 1, 
 function buildAndStart(newNo, kind, rec) {
   const st = stats(), prevNo = newNo - 1, prev = ST.rounds[String(prevNo)];
   const seed = (sid() || 'local') + '|' + newNo + '|' + Date.now();
-  const opt = { no: newNo, kind, seed, cands: buildCands(rec), review: reviewCands(rec), allRev: M.isAllRevRound(newNo), canCloze: id => { const w = item('v', id); return !!(w && canCloze(w)); } };
+  /* TOEFL の4題を先に決める（2026-12-30）＝その題に合う DET・表現メモの新規を先に出すため。夜＝新しい題・朝＝直前の夜と同じ題・復習だけの回＝前に解いた題。読めていなければ無し */
+  const pickTf = allRev => (TF_ON && DT.d.t) ? M.pickToefl({ kind, prev: prev || null, lists: DT.d.t.lists, st: ST, allRev }) : [];
+  let tf = pickTf(M.isAllRevRound(newNo));
+  const opt = { no: newNo, kind, seed, cands: buildCands(rec, tf), review: reviewCands(rec), allRev: M.isAllRevRound(newNo), canCloze: id => { const w = item('v', id); return !!(w && canCloze(w)); } };
   if (kind === 'am' && prev && prev.items && prev.k === 'pm') {
     opt.prevNight = (M.prevNightResults(ST, prevNo, st) || []).filter(x => existsKey(M.key(x.s, x.i)) && !(rec.dels[x.s] && rec.dels[x.s].has(x.i)));
   }
   if (kind === 'pm' && prev && prev.nsCh) opt.nsCh = prev.nsCh;
-  const r = M.buildRound(opt);
+  let r = M.buildRound(opt);
+  /* 復習だけの回のはずが、定着していない問題が無くてふつうの回になった＝題も新しい題にして組み直す（同じ seed なので中身は決まる） */
+  if (opt.allRev && !r.all && tf.some(it => it[2] && it[2].o)) { tf = pickTf(false); opt.cands = buildCands(rec, tf); r = M.buildRound(opt); }
   if (!r.items.length) { $('#app').innerHTML = '<div class="card"><h2>出せる問題がありません</h2><div class="muted">新規にできる問題が5サイトとも尽きていて、復習の候補もありません。各サイトに問題を足すか、定着率を上げるコーナーをどうぞ。</div><div class="next-row"><button class="pri" onclick="go(\'home\')">ホームへ</button></div></div>'; return; }
-  /* TOEFL 新形式の4題を最後に足す（2026-12-30）。夜＝新しい題・朝＝直前の夜と同じ題。TOEFL のデータが読めていなければ足さない */
-  const nMain = r.items.length, tf = (TF_ON && DT.d.t) ? M.pickToefl({ kind, prev: prev || null, lists: DT.d.t.lists, st: ST, allRev: !!r.all }) : [];
+  /* TOEFL 新形式の4題を最後に足す（2026-12-30） */
+  const nMain = r.items.length;
   r.items = r.items.concat(tf);
   ST.rounds[String(newNo)] = { k: kind, t: Date.now(), d: M.dayNo(), items: r.items, rev: r.rev, nsCh: r.nsCh || null, done: 0 };
   if (r.all) ST.rounds[String(newNo)].all = 1;
@@ -2470,6 +2519,46 @@ function startPrac(items, back) {
   V.view = 'q'; renderQ(); window.scrollTo(0, 0);
 }
 
+/* その回の TOEFL の題の答えに使える問題か（DET＝模範解答で使っている表現・表現メモ＝その題の答えから作った表現）。回の中だけ・印を出すため */
+function tfBaseRun(run) { let r = run, n = 0; while (r && r.kind === 'prac' && r.back && r.back.run && n++ < 6) r = r.back.run; return r && r.kind === 'round' ? r : null; }   /* もう一度の中では、もとの回 */
+function tfRunLinks(b) {
+  const tf = b.items.filter(it => it[0] === 't'), sig = tf.map(it => it[1]).join('|');
+  if (!b.lk || b.lkSig !== sig) { b.lk = tfLinks(tf); b.lkSig = sig; }   /* ほかの端末の回に合わせて題が入れかわったら作り直す（テスト係 2026-12-30） */
+  return b.lk;
+}
+/* この問題（s・i・問題データ）が答えに使える、その回の TOEFL の題（'em:EMS01' の並び）。無ければ [] */
+function tfUseKeys(run, s, i, it) {
+  const b = tfBaseRun(run); if (!b || (s !== 'd' && s !== 'p') || !DT.d.t) return [];
+  const lk = tfRunLinks(b);
+  if (s === 'd') return lk.detOf[String(i)] || [];
+  const t = it && it.tf; return (Array.isArray(t) ? t : t ? [t] : []).map(String).filter(k => lk.tasks[k]);
+}
+function tfUse(run, Q) { return !!Q && tfUseKeys(run, Q.s, Q.i, Q.it).length > 0; }
+/* 印: 「🎓 今回のメール・インタビューに使える」（どの題のことか分かるように種類を出す・使い手係 2026-12-30） */
+function tfUseChip(run, Q) {
+  const ks = Q ? tfUseKeys(run, Q.s, Q.i, Q.it) : []; if (!ks.length) return '';
+  const kinds = M.TOEFL.filter(k => ks.some(x => M.toeflKind(x) === k)).map(k => TF_SHORT[k]);
+  return '<span class="chip s-t">🎓 今回の' + kinds.join('・') + 'に使える</span>';
+}
+/* 答えを見たあとに出す1行: 「🎓 このあとの TOEFL：メール「車の異音」の答えに使えます」 */
+function tfUseNote(run, Q) {
+  const ks = Q ? tfUseKeys(run, Q.s, Q.i, Q.it) : []; if (!ks.length) return '';
+  const nm = ks.map(k => { const t = item('t', k); return TF_SHORT[M.toeflKind(k)] + (t && tfTitle(t) ? '「' + tfTitle(t) + '」' : ''); });
+  return '<div class="tf-use">🎓 この回の最後の TOEFL：' + esc(nm.join('・')) + ' の答えに使えます。</div>';
+}
+/* TOEFL の題の画面に出す「この回で解いた、この題に使える表現」。open＝答えを見たあと（英語も出す）。前＝日本語だけ（思い出す手がかり） */
+function tfUsedHtml(Q, shown) {
+  const b = tfBaseRun(V.run); if (!b || !Q || Q.s !== 't') return '';
+  const rows = [];
+  b.items.forEach(it => {
+    if (it[0] !== 'd' && it[0] !== 'p') return;
+    const x = item(it[0], it[1]); if (!x || tfUseKeys(b, it[0], it[1], x).indexOf(String(Q.i)) < 0) return;
+    rows.push(it[0] === 'd' ? { ja: x.sja || x.ja || '', en: x.s || '', g: x.g || '', src: 'DET' } : { ja: x.ja || '', en: x.en || '', g: x.core || '', src: '表現メモ' });
+  });
+  if (!rows.length) return '';
+  return '<details class="fold tf-used"><summary>🎓 この回で解いた、この題に使える表現（' + rows.length + '）' + (shown ? '' : '　<span class="muted">日本語だけ出ます</span>') + '</summary>'
+    + rows.map(r => '<div class="tf-used-r"><div class="muted">' + esc(r.ja) + '　<span class="tf-used-s">' + r.src + '</span></div>' + (shown ? '<div class="tf-en">' + esc(r.en) + '</div>' : '') + '</div>').join('') + '</details>';
+}
 /* ---------- 1問の画面 ---------- */
 function curItem() { const run = V.run; return run && run.items[run.idx] || null; }
 function makeQ() {
@@ -2495,7 +2584,7 @@ function renderQ() {
   const label = run.kind === 'round' ? roundTitle(run.no) : run.kind === 'weak' ? '🏆 定着率を上げる' : run.kind === 'fav' ? '⭐ お気に入り' : '🔁 もう一度';
   let h = '<div class="topbar"><span>' + esc(label) + '　<span style="white-space:nowrap">' + (run.idx + 1) + ' / ' + total + '</span></span><button onclick="quitRun()">' + (run.kind === 'round' ? 'やめる（続きはホームから）' : 'やめる') + '</button></div>'
     + '<div class="bar"><i style="width:' + Math.round(run.idx / total * 100) + '%"></i></div>'
-    + '<div class="card"><div class="q-site"><span class="chip s-' + Q.s + '">' + SITE_ICON[Q.s] + ' ' + esc(SITE_NAME[Q.s]) + '</span>' + (run.kind === 'round' ? '<span class="chip ' + (Q.s === 't' ? (isRev ? (Q.meta.o ? 'rev">前に解いた題' : 'rev">前の夜と同じ題') : 'new">新しい題') : (isRev ? 'rev">復習' : 'new">新規')) + '</span>' : '') + '<span id="qStat">' + statChip(Q) + '</span><span class="right">' + (Q.s === 't' ? '' : favBtnHtml(Q.s, Q.i)) + '</span></div>'
+    + '<div class="card"><div class="q-site"><span class="chip s-' + Q.s + '">' + SITE_ICON[Q.s] + ' ' + esc(SITE_NAME[Q.s]) + '</span>' + (run.kind === 'round' ? '<span class="chip ' + (Q.s === 't' ? (isRev ? (Q.meta.o ? 'rev">前に解いた題' : 'rev">前の夜と同じ題') : 'new">新しい題') : (isRev ? 'rev">復習' : 'new">新規')) + '</span>' : '') + tfUseChip(run, Q) + '<span id="qStat">' + statChip(Q) + '</span><span class="right">' + (Q.s === 't' ? '' : favBtnHtml(Q.s, Q.i)) + '</span></div>'
     + '<div id="qBody">' + R[Q.s].ask(Q) + '</div><div id="qAns"></div></div>';
   $('#app').innerHTML = h;
   if (R[Q.s].bind) R[Q.s].bind(Q);
@@ -2516,13 +2605,14 @@ function reveal(r) {
   Q.revealed = true; Q.r = r;
   const body = $('#qBody'), ansEl = $('#qAns');
   if (Q.s === 'v' && Q.kind === 'fib') document.querySelectorAll('.ci').forEach(c => { c.disabled = true; });
-  if (Q.s === 'g' || Q.s === 'p' || Q.s === 'd' || Q.s === 't') body.querySelectorAll('.next-row, .hint-line, .hint-menu, .diff-legend, #hintBox, #detH, textarea').forEach(e => { if (e.tagName === 'TEXTAREA') { e.readOnly = true; } else e.classList.add('hidden'); });
+  if (Q.s === 'g' || Q.s === 'p' || Q.s === 'd' || Q.s === 't') body.querySelectorAll('.next-row, .hint-line, .hint-menu, .diff-legend, #hintBox, #detH, .tf-used, textarea').forEach(e => { if (e.tagName === 'TEXTAREA') { e.readOnly = true; } else e.classList.add('hidden'); });
   else body.querySelectorAll('.next-row').forEach(e => e.classList.add('hidden'));
   body.querySelectorAll('.pre-note').forEach(e => e.classList.add('hidden'));   /* 「空欄のまま提出すると…」などの提出前の案内は消す（2026-12-10） */
   if (Q.s === 'g') body.innerHTML = '<div class="g-ja">' + esc(Q.it.ja) + '</div>';
   if (Q.s === 'p') body.innerHTML = pnHeadHtml(Q.it);
   if (Q.s === 'd') body.innerHTML = '';
-  let h = R[Q.s].ans(Q, r);
+  let h = tfUseNote(V.run, Q) + R[Q.s].ans(Q, r);
+  if (Q.s === 't') h += tfUsedHtml(Q, true);   /* この回で解いた、この題に使える表現（英語も） */
   if (r.match) {
     /* 自動で決まる（一致＝①）。ヒントを見ていたら② */
     const pct = Q.hinted ? PCT[2] : 100;
@@ -2614,8 +2704,8 @@ function quitRun() {
   if (run.kind === 'round') flush();
   /* 回・定着コーナー・お気に入りを途中でやめた（2026-12-27 ユーザー）: ここまでに解いた分に×があれば、ここまでの結果＋「まちがえたN問にもう一度」。×が無ければ前と同じくホームへ。
      回は、この回でここまでに解いた分を全部（前に途中でやめた分も・ホームの「残りN問」と合う）。定着コーナー・お気に入りは、この画面で解いた分 */
-  const ng = run.kind === 'round' ? M.roundAnswers(ST, run.no).some(a => a && !a.ok && a.s !== 't') : run.res.some(x => !x.ok && x.s !== 't');   /* TOEFL の題は もう一度 に入れない */
-  const onlyT = run.kind === 'round' && !run.prac && tfCount(run.items) > 0 && (() => { const a = M.roundAnswers(ST, run.no); return !run.items.some((it, i) => it[0] !== 't' && !a[i]); })();
+  const ng = run.kind === 'round' ? M.roundAnswers(ST, run.no).some(a => a && !a.ok && a.s !== 't' && EX(a.s, a.i)) : run.res.some(x => !x.ok && x.s !== 't');   /* TOEFL の題は もう一度 に入れない */
+  const onlyT = run.kind === 'round' && !run.prac && tfCount(run.items) > 0 && (() => { const a = M.roundAnswers(ST, run.no); return !run.items.some((it, i) => it[0] !== 't' && !a[i] && EX(it[0], it[1])); })();
   if (ng) { stopAud(); clearToasts(); if (onlyT) run.rest = true; else run.quit = true; V.view = 'result'; renderResult(); window.scrollTo(0, 0); return; }
   go('home');
   if (run.kind === 'round') toast('ここまでの分は記録ずみです。続きはホームから。');
@@ -2665,7 +2755,7 @@ function renderResult() {
   const by = {}; SITES.concat(['t']).forEach(s => { by[s] = { ok: 0, n: 0 }; }); res.forEach(x => { const b = by[x.s] || (by[x.s] = { ok: 0, n: 0 }); b.n++; if (x.ok) b.ok++; });
   const tfN = by.t.n, nMain = res.length - tfN;
   const ok = res.filter(x => x.ok && x.s !== 't').length, ng = nMain - ok;
-  const wrong = res.filter(x => !x.ok && x.s !== 't').map(x => [x.s, x.i, { r: 0 }]);
+  const wrong = res.filter(x => !x.ok && x.s !== 't' && EX(x.s, x.i)).map(x => [x.s, x.i, { r: 0 }]);   /* もう出ない問題（DET の写真問題など）は、もう一度・次の朝の× に数えない（テスト係 2026-12-30） */
   const ngMain = wrong.length;
   const title = (run.kind === 'round' ? roundTitle(run.no) : run.kind === 'weak' ? '🏆 定着率を上げる' : run.kind === 'fav' ? '⭐ お気に入り' : '🔁 もう一度') + (run.quit ? '（途中でやめました）' : ' おわり');
   const left = run.kind === 'round' && (run.quit || run.rest) ? M.roundLeft(ST, run.no, EX) : 0, canGo = left > 0 && M.currentNo(ST) === run.no;
